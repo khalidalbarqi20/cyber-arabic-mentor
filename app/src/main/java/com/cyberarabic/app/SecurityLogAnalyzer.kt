@@ -80,10 +80,10 @@ internal object SecurityLogAnalyzer {
         val counts = ids.groupingBy { it }.eachCount()
         fun values(field: String): List<String> {
             val xmlPattern = Regex(
-                "(?is)<Data\\s+Name=[\"']" + Regex.escape(field) + "[\"']>(.*?)</Data>"
+                val xmlPattern = Regex("""(?is)<Data\s+Name\s*=\s*["]""" + Regex.escape(field) + """["]>(.*?)</Data>""")
             )
             val linePattern = Regex(
-                "(?im)^\\s*" + Regex.escape(field) + "\\s*[:=]\\s*(.+)$"
+                val linePattern = Regex("""(?im)^\s*""" + Regex.escape(field) + """\s*[:=]\s*(.+)$""")
             )
             return (xmlPattern.findAll(text).map { it.groupValues[1].trim() } +
                 linePattern.findAll(text).map { it.groupValues[1].trim() })
@@ -167,7 +167,7 @@ internal object SecurityLogAnalyzer {
         if (ids.isEmpty()) return null
         val counts = ids.groupingBy { it }.eachCount()
         val known = listOf(4624, 4625, 4648, 4688, 4720, 4740, 1102)
-        val sourceIps = Regex("""(?im)^\s*(?:Source Network Address|IpAddress|Source Address)\s*[:=]\s*([0-9a-fA-F:.]+)""")
+                val linePattern = Regex("""(?im)^\s*""" + Regex.escape(field) + """\s*[:=]\s*(.+)$""")
             .findAll(text)
             .map { it.groupValues[1] }
             .distinct()
