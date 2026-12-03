@@ -12,7 +12,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 internal data class StudyUnit(
@@ -159,11 +158,11 @@ internal object StudyPlanStore {
         return runCatching {
             val json = JSONObject(raw)
             val daysJson = json.optJSONArray("days") ?: JSONArray()
-            val days = (0 until daysJson.length()).mapNotNull { dayIndex ->
-                val day = daysJson.optJSONObject(dayIndex) ?: return@mapNotNull null
+            val days = (0 until daysJson.length()).mapNotNull dayLoop@ { dayIndex ->
+                val day = daysJson.optJSONObject(dayIndex) ?: return@dayLoop null
                 val itemsJson = day.optJSONArray("items") ?: JSONArray()
-                val items = (0 until itemsJson.length()).mapNotNull { itemIndex ->
-                    val item = itemsJson.optJSONObject(itemIndex) ?: return@mapNotNull null
+                val items = (0 until itemsJson.length()).mapNotNull itemLoop@ { itemIndex ->
+                    val item = itemsJson.optJSONObject(itemIndex) ?: return@itemLoop null
                     StudyPlanItem(
                         id = item.optString("id"),
                         title = item.optString("title"),
