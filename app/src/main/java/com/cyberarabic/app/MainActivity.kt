@@ -83,7 +83,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                 busy = true
                 status = "جارٍ تجهيز الصورة محلياً..."
                 val imported = withContext(Dispatchers.IO) {
-                    runCatching { AssistantImageStore.import(context, uri) }
+                    runCatching { AssistantImageStore.importImage(context, uri) }
                 }
                 imported.onSuccess { newPath ->
                     AssistantImageStore.delete(context, pendingImagePath)
