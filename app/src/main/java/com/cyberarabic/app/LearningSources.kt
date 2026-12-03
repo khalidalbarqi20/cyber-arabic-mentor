@@ -311,7 +311,8 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                             when (item.type) {
                                 LearningSourceType.TEXT -> Text(item.content, maxLines = 5)
                                 LearningSourceType.LINK -> Text(item.content, color = MaterialTheme.colorScheme.tertiary, maxLines = 2)
-                                LearningSourceType.IMAGE, LearningSourceType.VIDEO -> Text(item.mimeType.ifBlank { "ملف مرفق" }, style = MaterialTheme.typography.bodySmall)
+                                LearningSourceType.IMAGE -> LearningImagePreview(item.uri)
+                                LearningSourceType.VIDEO -> LearningVideoPreview(item.uri)
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = {
