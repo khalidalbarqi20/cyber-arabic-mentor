@@ -44,7 +44,7 @@ internal object TermuxCommandPolicy {
 
     fun prepare(raw: String): TermuxCommandSpec? {
         val normalized = raw.trim().replace(Regex("\\s+"), " ")
-        if (normalized.isEmpty() || normalized.length > 160) return null
+        if (normalized.isEmpty() || normalized.length > 160 || raw.contains("\n") || raw.contains("\r")) return null
         // Exact allowlist matching rejects shell syntax, paths, quoting, substitutions and extra args.
         val entry = entries[normalized] ?: return null
         return TermuxCommandSpec(
