@@ -49,35 +49,25 @@ internal class LocalLearningDatabase private constructor(context: Context) :
         try {
             val oldSources = context.getSharedPreferences(OLD_SOURCES_PREFS, Context.MODE_PRIVATE)
                 .getString(OLD_SOURCES_KEY, "[]") ?: "[]"
-            val sourceArray = runCatching { JSONArray(oldSources) }.getOrElse { JSONArray() }
-            for (i in 0 until sourceArray.length()) {
-                val item = sourceArray.optJSONObject(i) ?: continue
-                val type = runCatching { LearningSourceType.valueOf(item.optString("type")) }.getOrNull() ?: continue
-                val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
+            LegacyLearningDataParser.parseSources(oldSources).forEach { source ->
                 val values = ContentValues().apply {
-                    put("id", id)
-                    put("type", type.name)
-                    put("title", item.optString("title"))
-                    put("content", item.optString("content"))
-                    put("category", item.optString("category"))
-                    put("uri", item.optString("uri"))
-                    put("mime_type", item.optString("mimeType"))
-                    put("added_at", item.optLong("addedAt"))
-                    put("is_favorite", if (item.optBoolean("isFavorite", false)) 1 else 0)
+                    put("id", source.id)
+                    put("type", source.type.name)
+                    put("title", source.title)
+                    put("content", source.content)
+                    put("category", source.category)
+                    put("uri", source.uri)
+                    put("mime_type", source.mimeType)
+                    put("added_at", source.addedAt)
+                    put("is_favorite", if (source.isFavorite) 1 else 0)
                 }
                 db.insertWithOnConflict("learning_sources", null, values, SQLiteDatabase.CONFLICT_IGNORE)
             }
 
             val oldLinks = context.getSharedPreferences(OLD_LINKS_PREFS, Context.MODE_PRIVATE)
                 .getString(OLD_LINKS_KEY, "{}") ?: "{}"
-            val links = runCatching { JSONObject(oldLinks) }.getOrElse { JSONObject() }
-            val keys = links.keys()
-            while (keys.hasNext()) {
-                val target = keys.next()
-                val ids = links.optJSONArray(target) ?: JSONArray()
-                for (i in 0 until ids.length()) {
-                    val sourceId = ids.optString(i)
-                    if (sourceId.isBlank()) continue
+            LegacyLearningDataParser.parseLinks(oldLinks).forEach { (target, sourceIds) ->
+                sourceIds.forEach { sourceId ->
                     val values = ContentValues().apply {
                         put("target_key", target)
                         put("source_id", sourceId)
