@@ -163,7 +163,7 @@ internal object SecurityLogAnalyzer {
         if (ids.isEmpty()) return null
         val counts = ids.groupingBy { it }.eachCount()
         val known = listOf(4624, 4625, 4648, 4688, 4720, 4740, 1102)
-                val linePattern = Regex("""(?im)^\s*""" + Regex.escape(field) + """\s*[:=]\s*(.+)$""")
+        val sourceIps = Regex("""(?im)^\s*(?:Source Network Address|IpAddress|Source Address)\s*[:=]\s*([0-9a-fA-F:.]+)""")
             .findAll(text)
             .map { it.groupValues[1] }
             .distinct()
