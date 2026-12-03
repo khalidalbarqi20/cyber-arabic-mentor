@@ -196,11 +196,13 @@ fun AcademyScreen(context: Context, modifier: Modifier = Modifier) {
     var score by remember { mutableIntStateOf(prefs.getInt("training_score", 0)) }
     var domain by remember { mutableStateOf(TrainingCatalog.domains.first()) }
     var level by remember { mutableStateOf(TrainingCatalog.levels.first()) }
+    var selectedLessonId by remember { mutableStateOf("") }
     var selectedAnswer by remember { mutableIntStateOf(-1) }
     var showHint by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
 
-    val lesson = TrainingCatalog.lessons.first { it.domain == domain && it.level == level }
+    val availableLessons = TrainingCatalog.lessons.filter { it.domain == domain && it.level == level }
+    val lesson = availableLessons.firstOrNull { it.id == selectedLessonId } ?: availableLessons.first()
     val completedCount = completedIds.size
     val progress = completedCount.toFloat() / TrainingCatalog.lessons.size.toFloat()
 
@@ -230,14 +232,23 @@ fun AcademyScreen(context: Context, modifier: Modifier = Modifier) {
         Text("1. اختر المجال", fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TrainingCatalog.domains.forEach { item ->
-                FilterChip(selected = domain == item, onClick = { domain = item }, label = { Text(item) })
+                FilterChip(selected = domain == item, onClick = { domain = item; selectedLessonId = "" }, label = { Text(item) })
             }
         }
         Spacer(Modifier.height(8.dp))
         Text("2. اختر المستوى", fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TrainingCatalog.levels.forEach { item ->
-                FilterChip(selected = level == item, onClick = { level = item }, label = { Text(item) })
+                FilterChip(selected = level == item, onClick = { level = item; selectedLessonId = "" }, label = { Text(item) })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("3. اختر الدرس (${availableLessons.size} دروس في هذا المستوى)", fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            availableLessons.forEach { item ->
+                FilterChip(selected = lesson.id == item.id, onClick = { selectedLessonId = item.id }, label = {
+                    Text(if (completedIds.contains(item.id)) "✓ ${item.title}" else item.title)
+                })
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -276,13 +287,11 @@ fun AcademyScreen(context: Context, modifier: Modifier = Modifier) {
                         Button(onClick = {
                             if (selectedAnswer >= 0) {
                                 submitted = true
-                                if (!completedIds.contains(lesson.id)) {
+                                if (selectedAnswer == lesson.correctIndex && !completedIds.contains(lesson.id)) {
                                     completedIds.add(lesson.id)
                                     prefs.edit().putStringSet("training_completed_ids", completedIds.toSet()).apply()
-                                    if (selectedAnswer == lesson.correctIndex) {
-                                        score += 10
-                                        prefs.edit().putInt("training_score", score).apply()
-                                    }
+                                    score += 10
+                                    prefs.edit().putInt("training_score", score).apply()
                                 }
                             }
                         }, enabled = selectedAnswer >= 0) { Text("تحقق من إجابتي") }
@@ -302,6 +311,14 @@ fun AcademyScreen(context: Context, modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(8.dp))
                     Text("تحدّيك العملي", fontWeight = FontWeight.Bold)
                     Text(lesson.challenge)
+                    if (!isCorrect) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = {
+                            selectedAnswer = -1
+                            submitted = false
+                            showHint = false
+                        }) { Text("أعد المحاولة") }
+                    }
                     Spacer(Modifier.height(8.dp))
                     TextButton(onClick = {
                         val domainIndex = TrainingCatalog.domains.indexOf(domain)
