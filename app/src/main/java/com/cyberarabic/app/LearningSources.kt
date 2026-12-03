@@ -233,13 +233,9 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
     LaunchedEffect(incomingShare) {
         val shared = incomingShare ?: return@LaunchedEffect
         if (shared.action == Intent.ACTION_SEND || shared.action == Intent.ACTION_SEND_MULTIPLE) {
-            val sharedText = shared.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-            val sharedSubject = shared.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
-            if (sharedText.isNotBlank()) {
-                val titleFromShare = sharedSubject.ifBlank { if (LearningSourceRules.isValidWebLink(sharedText)) "رابط وارد" else "مشاركة واردة" }
-                val type = if (LearningSourceRules.isValidWebLink(sharedText)) LearningSourceType.LINK else LearningSourceType.TEXT
-                addSource(LearningSource(UUID.randomUUID().toString(), type, titleFromShare.take(120), sharedText.take(if (type == LearningSourceType.TEXT) 20000 else 2048)))
-            }
+            val sharedText = shared.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            val sharedSubject = shared.getStringExtra(Intent.EXTRA_SUBJECT)
+            LearningSourceSharing.fromSharedText(sharedText, sharedSubject)?.let { addSource(it) }
 
             val sharedUris = linkedSetOf<Uri>()
             shared.clipData?.let { clip ->
@@ -265,11 +261,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
 
             sharedUris.take(20).forEach { sharedUri ->
                 val mime = context.contentResolver.getType(sharedUri).orEmpty().ifBlank { shared.type.orEmpty() }
-                val mediaType = when {
-                    mime.startsWith("image/") -> LearningSourceType.IMAGE
-                    mime.startsWith("video/") -> LearningSourceType.VIDEO
-                    else -> null
-                }
+                val mediaType = LearningSourceSharing.mediaTypeForMime(mime)
                 if (mediaType != null) addPickedFileNow(sharedUri, mediaType, mime)
             }
             if (sharedText.isBlank() && sharedUris.isEmpty()) message = "المشاركة الواردة لا تحتوي نصاً أو ملفاً مدعوماً."
