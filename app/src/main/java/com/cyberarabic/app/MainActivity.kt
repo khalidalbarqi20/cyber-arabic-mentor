@@ -722,7 +722,10 @@ private object ChatStore {
                 for (i in 0 until array.length()) {
                     val item = array.optJSONObject(i) ?: continue
                     val text = item.optString("text")
-                    if (text.isNotBlank()) add(ChatLine(item.optBoolean("fromUser"), text))
+                    val imagePath = item.optString("imagePath").takeIf {
+                        it.isNotBlank() && AssistantImageStore.isManagedPath(context, it) && File(it).isFile
+                    }
+                    if (text.isNotBlank()) add(ChatLine(item.optBoolean("fromUser"), text, imagePath))
                 }
             }
             restored.ifEmpty {
@@ -735,13 +738,19 @@ private object ChatStore {
 
     fun save(context: Context, messages: List<ChatLine>) {
         val array = JSONArray()
-        messages.takeLast(MAX_SAVED_MESSAGES).forEach { line ->
-            array.put(JSONObject().put("fromUser", line.fromUser).put("text", line.text))
+        val retained = messages.takeLast(MAX_SAVED_MESSAGES)
+        retained.forEach { line ->
+            val item = JSONObject().put("fromUser", line.fromUser).put("text", line.text)
+            if (!line.imagePath.isNullOrBlank() && AssistantImageStore.isManagedPath(context, line.imagePath)) {
+                item.put("imagePath", line.imagePath)
+            }
+            array.put(item)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_MESSAGES, array.toString())
             .apply()
+        AssistantImageStore.cleanupUnused(context, retained.mapNotNull { it.imagePath }.toSet())
     }
 }
 
