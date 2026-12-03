@@ -27,7 +27,7 @@ internal data class IncidentPuzzle(
     val id: String, val area: String, val title: String, val year: String,
     val historicalContext: String, val simulatedEvidence: String,
     val question: String, val choices: List<String>, val correctIndex: Int,
-    val hints: List<String>, val walkthrough: String,
+    val hints: List<String>, val walkthrough: List<String>,
     val defensiveLesson: String
 )
 
@@ -191,7 +191,7 @@ fun RealWorldPuzzlesScreen(context: Context, modifier: Modifier = Modifier) {
         OutlinedButton(onClick = { showSolution = !showSolution }) { Text(if (showSolution) "إخفاء شرح الحل" else "ما عرفت؟ اشرح لي الخطوات") }
         if (showSolution) {
             Text("شرح الحل خطوة بخطوة", fontWeight = FontWeight.Bold)
-            Text(puzzle.walkthrough)
+            Text(puzzle.walkthrough.joinToString("\n"))
             Text("الخلاصة الدفاعية", fontWeight = FontWeight.Bold)
             Text(puzzle.defensiveLesson)
         }
