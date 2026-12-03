@@ -3,6 +3,7 @@ package com.cyberarabic.app
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -82,7 +83,7 @@ internal object LearningSourcesStore {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
+fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incomingShare: Intent? = null, onShareConsumed: () -> Unit = {}) {
     val sources = remember { mutableStateListOf<LearningSource>().apply { addAll(LearningSourcesStore.load(context)) } }
     var selectedType by remember { mutableStateOf(LearningSourceType.TEXT) }
     var title by remember { mutableStateOf("") }
@@ -112,33 +113,29 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
         message = "تمت إضافة المصدر وحفظه على هذا الجهاز"
     }
 
-    fun addPickedFile(uri: Uri?, type: LearningSourceType) {
-        if (uri == null) return
-        val mime = context.contentResolver.getType(uri).orEmpty()
+    suspend fun addPickedFileNow(uri: Uri, type: LearningSourceType, providedMime: String? = null) {
+        val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { providedMime.orEmpty() }
         val validMime = if (type == LearningSourceType.IMAGE) mime.startsWith("image/") else mime.startsWith("video/")
         if (!validMime) {
-            message = "نوع الملف لا يطابق الخيار المحدد"
+            message = "تم تجاهل ملف وارد لأن نوعه لا يطابق صورة أو فيديو."
             return
         }
         val displayName = LearningSourcesStore.displayName(context, uri)
         message = "جارٍ نسخ الملف إلى مساحة التطبيق الخاصة..."
-        coroutineScope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) { LearningMediaFiles.copyIntoPrivateStorage(context, uri, mime) }
-            }.onSuccess { privateUri ->
-                val item = LearningSource(
-                    id = UUID.randomUUID().toString(),
-                    type = type,
-                    title = (title.trim().ifBlank { displayName }).take(120),
-                    category = category.trim().take(60),
-                    uri = privateUri,
-                    mimeType = mime
-                )
-                addSource(item)
-                message = "تم حفظ الملف داخل مساحة التطبيق الخاصة؛ لا يعتمد على بقاء الملف الأصلي"
-            }.onFailure { error ->
-                message = "تعذر حفظ الملف: ${error.message ?: "خطأ غير معروف"}"
-            }
+        try {
+            val privateUri = withContext(Dispatchers.IO) { LearningMediaFiles.copyIntoPrivateStorage(context, uri, mime) }
+            val item = LearningSource(
+                id = UUID.randomUUID().toString(),
+                type = type,
+                title = (title.trim().ifBlank { displayName }).take(120),
+                category = category.trim().take(60),
+                uri = privateUri,
+                mimeType = mime
+            )
+            addSource(item)
+            message = "تم حفظ الملف داخل مساحة التطبيق الخاصة؛ لا يعتمد على بقاء الملف الأصلي"
+        } catch (error: Exception) {
+            message = "تعذر حفظ الملف: ${error.message ?: "خطأ غير معروف"}"
         }
     }
 
@@ -226,11 +223,61 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
         }
     }
 
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-        addPickedFile(it, LearningSourceType.IMAGE)
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) coroutineScope.launch { addPickedFileNow(uri, LearningSourceType.IMAGE) }
     }
-    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-        addPickedFile(it, LearningSourceType.VIDEO)
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) coroutineScope.launch { addPickedFileNow(uri, LearningSourceType.VIDEO) }
+    }
+
+    LaunchedEffect(incomingShare) {
+        val shared = incomingShare ?: return@LaunchedEffect
+        if (shared.action == Intent.ACTION_SEND || shared.action == Intent.ACTION_SEND_MULTIPLE) {
+            val sharedText = shared.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+            val sharedSubject = shared.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+            if (sharedText.isNotBlank()) {
+                val titleFromShare = sharedSubject.ifBlank { if (LearningSourceRules.isValidWebLink(sharedText)) "رابط وارد" else "مشاركة واردة" }
+                val type = if (LearningSourceRules.isValidWebLink(sharedText)) LearningSourceType.LINK else LearningSourceType.TEXT
+                addSource(LearningSource(UUID.randomUUID().toString(), type, titleFromShare.take(120), sharedText.take(if (type == LearningSourceType.TEXT) 20000 else 2048)))
+            }
+
+            val sharedUris = linkedSetOf<Uri>()
+            shared.clipData?.let { clip ->
+                for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let { sharedUris.add(it) }
+            }
+            if (shared.action == Intent.ACTION_SEND_MULTIPLE) {
+                val multiple = if (Build.VERSION.SDK_INT >= 33) {
+                    shared.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    shared.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                }
+                multiple.orEmpty().forEach { sharedUris.add(it) }
+            } else {
+                val single = if (Build.VERSION.SDK_INT >= 33) {
+                    shared.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    shared.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                }
+                single?.let { sharedUris.add(it) }
+            }
+
+            sharedUris.take(20).forEach { sharedUri ->
+                val mime = context.contentResolver.getType(sharedUri).orEmpty().ifBlank { shared.type.orEmpty() }
+                val mediaType = when {
+                    mime.startsWith("image/") -> LearningSourceType.IMAGE
+                    mime.startsWith("video/") -> LearningSourceType.VIDEO
+                    else -> null
+                }
+                if (mediaType != null) addPickedFileNow(sharedUri, mediaType, mime)
+            }
+            if (sharedText.isBlank() && sharedUris.isEmpty()) message = "المشاركة الواردة لا تحتوي نصاً أو ملفاً مدعوماً."
+            onShareConsumed()
+        } else {
+            message = "نوع المشاركة الواردة غير مدعوم."
+            onShareConsumed()
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -384,6 +431,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                                     Icon(if (item.isFavorite) Icons.Default.Star else Icons.Default.StarBorder, contentDescription = "تبديل المفضلة")
                                 }
                                 TextButton(onClick = { linkingSource = item; targetSearch = "" }) { Icon(Icons.Default.Link, contentDescription = null); Text("ربط") }
+                                TextButton(onClick = { runCatching { LearningSourceSharing.share(context, item) }.onFailure { message = "تعذرت مشاركة المصدر: ${it.message ?: "خطأ"}" } }) { Icon(Icons.Default.Share, contentDescription = null); Text("مشاركة") }
                                 TextButton(onClick = {
                                     editingSource = item
                                     editTitle = item.title
