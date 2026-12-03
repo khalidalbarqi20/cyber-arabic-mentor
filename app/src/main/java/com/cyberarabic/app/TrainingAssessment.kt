@@ -212,6 +212,7 @@ private fun AssessmentQuizScreen(
                     grade = result
                     submitted = true
                     AssessmentStorage.save(context, result)
+                    scheduleAssessmentWeakLessons(context, result.weakLessons)
                     onSaved()
                 },
                 enabled = answers.size == questions.size,
