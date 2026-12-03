@@ -12,8 +12,10 @@ internal data class LearningSourcesImport(
 internal object LearningSourcesBackup {
     private const val FORMAT_VERSION = 1
     private const val MAX_ITEMS = 2000
+    private const val MAX_BACKUP_BYTES = 5 * 1024 * 1024
 
     fun encode(sources: List<LearningSource>): String {
+        require(sources.size <= MAX_ITEMS) { "عدد المصادر يتجاوز الحد المسموح للنسخ الاحتياطي" }
         val portable = sources.filter {
             it.type == LearningSourceType.TEXT || it.type == LearningSourceType.LINK
         }
@@ -29,23 +31,27 @@ internal object LearningSourcesBackup {
                 put("isFavorite", source.isFavorite)
             })
         }
-        return JSONObject().apply {
+        val encoded = JSONObject().apply {
             put("formatVersion", FORMAT_VERSION)
             put("createdAt", System.currentTimeMillis())
             put("sourceCount", portable.size)
             put("skippedAttachmentCount", sources.size - portable.size)
             put("sources", array)
         }.toString(2)
+        require(encoded.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_BYTES) { "حجم النسخة الاحتياطية يتجاوز 5 ميجابايت" }
+        return encoded
     }
 
     fun decode(raw: String): LearningSourcesImport {
         require(raw.isNotBlank()) { "ملف النسخة الاحتياطية فارغ" }
+        require(raw.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_BYTES) { "حجم النسخة الاحتياطية يتجاوز 5 ميجابايت" }
         val root = JSONObject(raw)
         require(root.optInt("formatVersion", -1) == FORMAT_VERSION) { "إصدار النسخة الاحتياطية غير مدعوم" }
         val array = root.optJSONArray("sources") ?: error("قائمة المصادر غير موجودة")
         require(array.length() <= MAX_ITEMS) { "عدد المصادر يتجاوز الحد المسموح" }
         val imported = mutableListOf<LearningSource>()
         var skipped = root.optInt("skippedAttachmentCount", 0).coerceAtLeast(0)
+        val seenIds = mutableSetOf<String>()
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: continue
             val type = runCatching { LearningSourceType.valueOf(item.optString("type")) }.getOrNull()
@@ -57,8 +63,12 @@ internal object LearningSourcesBackup {
             val title = item.optString("title").take(120)
             val content = item.optString("content").take(if (type == LearningSourceType.TEXT) 20000 else 2048)
             if (LearningSourceRules.validate(type, title, content) != null) continue
+            val candidateId = item.optString("id").take(100)
+            val id = if (candidateId.isBlank() || !seenIds.add(candidateId)) {
+                UUID.randomUUID().toString().also { seenIds.add(it) }
+            } else candidateId
             imported += LearningSource(
-                id = item.optString("id").ifBlank { UUID.randomUUID().toString() },
+                id = id,
                 type = type,
                 title = title.trim(),
                 content = content.trim(),
