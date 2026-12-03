@@ -279,6 +279,7 @@ fun SettingsScreen(
 
 @Composable
 fun ToolsScreen(modifier: Modifier = Modifier) {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("الكل") }
     val filtered = remember(query, category) {
@@ -299,7 +300,7 @@ fun ToolsScreen(modifier: Modifier = Modifier) {
                 FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item) })
             }
         }
-        Text("\${filtered.size} أداة", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+        Text("${filtered.size} أداة", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
             items(filtered, key = { it.name }) { tool ->
                 Card(Modifier.fillMaxWidth()) {
@@ -309,7 +310,7 @@ fun ToolsScreen(modifier: Modifier = Modifier) {
                             AssistChip(onClick = { category = tool.category }, label = { Text(tool.category) })
                         }
                         Text(tool.cost, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        Text("الأنظمة: \${tool.platforms}", style = MaterialTheme.typography.bodySmall)
+                        Text("الأنظمة: ${tool.platforms}", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(5.dp))
                         Text(tool.purpose)
                         Spacer(Modifier.height(6.dp))
@@ -318,7 +319,12 @@ fun ToolsScreen(modifier: Modifier = Modifier) {
                             Text(tool.example, Modifier.fillMaxWidth().padding(8.dp), style = MaterialTheme.typography.bodySmall)
                         }
                         Spacer(Modifier.height(5.dp))
-                        Text("ملاحظة وحدود: \${tool.note}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Text("ملاحظة وحدود: ${tool.note}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        CyberToolCatalog.officialLinks[tool.name]?.let { officialUrl ->
+                            TextButton(onClick = { uriHandler.openUri(officialUrl) }) {
+                                Text("الموقع الرسمي / التنزيل")
+                            }
+                        }
                     }
                 }
             }
