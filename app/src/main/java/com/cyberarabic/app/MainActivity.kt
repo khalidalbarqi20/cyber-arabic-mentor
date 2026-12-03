@@ -876,6 +876,92 @@ private object CyberAssistant {
         }
     }
 
+    suspend fun testVision(endpoint: String, modelName: String): String = withContext(Dispatchers.IO) {
+        var bitmap: Bitmap? = null
+        var connection: HttpURLConnection? = null
+        try {
+            val url = URL(endpoint.trim())
+            if (!AssistantVisionPayload.permitsImageTransfer(url.protocol, url.host)) {
+                return@withContext "تم إيقاف اختبار الصور: استخدم HTTPS لخادم بعيد أو loopback للجهاز نفسه."
+            }
+            bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(android.graphics.Color.YELLOW)
+            }
+            val imageBytes = java.io.ByteArrayOutputStream().use { output ->
+                if (!bitmap!!.compress(Bitmap.CompressFormat.JPEG, 92, output)) {
+                    error("تعذر إنشاء صورة الاختبار")
+                }
+                output.toByteArray()
+            }
+            val dataUrl = AssistantVisionPayload.dataUrl(
+                android.util.Base64.encodeToString(imageBytes, android.util.Base64.NO_WRAP)
+            )
+            bitmap?.recycle()
+            bitmap = null
+
+            val payload = JSONObject().apply {
+                put("model", modelName.trim().ifBlank { "local-model" })
+                put("messages", JSONArray().apply {
+                    put(JSONObject().put("role", "system").put(
+                        "content",
+                        "You are a vision compatibility probe. Inspect the image and answer with the color of the square only. Do not guess from the prompt."
+                    ))
+                    put(JSONObject().put(
+                        "role",
+                        "user"
+                    ).put(
+                        "content",
+                        AssistantVisionPayload.userContent("What is the color of the square? Answer with one color word.", dataUrl)
+                    ))
+                })
+                put("temperature", 0)
+                put("max_tokens", 48)
+                put("stream", false)
+            }
+            connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 7000
+                readTimeout = 30000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            connection!!.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection!!.responseCode
+            val stream = if (code in 200..299) connection!!.inputStream else connection!!.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                if (code == 400) {
+                    "فشل اختبار الرؤية (HTTP 400): الخادم أو النموذج رفض صيغة الصورة. تحقق من دعم Vision وimage_url/Data URL. التفاصيل: " + response.take(700)
+                } else {
+                    "فشل اختبار الرؤية: الخادم أعاد HTTP " + code + ". التفاصيل: " + response.take(700)
+                }
+            } else {
+                val message = JSONObject(response).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+                val content = message?.opt("content")
+                val answer = when (content) {
+                    is String -> content
+                    is JSONArray -> (0 until content.length()).mapNotNull {
+                        content.optJSONObject(it)?.optString("text")?.takeIf { value -> value.isNotBlank() }
+                    }.joinToString(" ")
+                    else -> content?.toString().orEmpty()
+                }
+                when {
+                    answer.isBlank() -> "استجاب الخادم، لكن لم يرجع نصاً يمكن تقييمه. تحقق من تنسيق استجابة النموذج."
+                    VisionCompatibilityRules.recognizesYellow(answer) ->
+                        "نجح اختبار الرؤية المبدئي: النموذج وصف مربع الاختبار بأنه أصفر. هذا يثبت أن هذا الطلب وصل إلى نموذج استجاب للصورة، ولا يضمن دقة تحليلات الصور الأخرى."
+                    else ->
+                        "وصل الطلب إلى الخادم، لكن النموذج لم يذكر اللون الأصفر المتوقع. قد لا يدعم الرؤية فعلياً أو أن جودة/صيغة الإدخال غير متوافقة. رد النموذج: " + answer.take(500)
+                }
+            }
+        } catch (e: Exception) {
+            "تعذر اختبار الرؤية: " + (e.message ?: e.javaClass.simpleName) +
+                ". تحقق من عنوان الخادم ومعرّف النموذج ودعم image_url."
+        } finally {
+            bitmap?.recycle()
+            connection?.disconnect()
+        }
+    }
+
     suspend fun testEndpoint(endpoint: String): String = withContext(Dispatchers.IO) {
         try {
             val base = endpoint.trim().substringBeforeLast("/chat/completions").trimEnd('/')
