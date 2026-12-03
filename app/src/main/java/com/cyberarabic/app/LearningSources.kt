@@ -35,7 +35,8 @@ internal data class LearningSource(
     val category: String = "",
     val uri: String = "",
     val mimeType: String = "",
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    val isFavorite: Boolean = false
 )
 
 internal object LearningSourceRules {
@@ -81,7 +82,8 @@ internal object LearningSourcesStore {
                     category = item.optString("category"),
                     uri = item.optString("uri"),
                     mimeType = item.optString("mimeType"),
-                    addedAt = item.optLong("addedAt")
+                    addedAt = item.optLong("addedAt"),
+                    isFavorite = item.optBoolean("isFavorite", false)
                 )
             }
         } catch (_: Exception) { emptyList() }
@@ -99,6 +101,7 @@ internal object LearningSourcesStore {
                 put("uri", source.uri)
                 put("mimeType", source.mimeType)
                 put("addedAt", source.addedAt)
+                put("isFavorite", source.isFavorite)
             })
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -125,6 +128,11 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
     var search by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("الكل") }
+    var editingSource by remember { mutableStateOf<LearningSource?>(null) }
+    var editTitle by remember { mutableStateOf("") }
+    var editCategory by remember { mutableStateOf("") }
+    var editContent by remember { mutableStateOf("") }
+    var editError by remember { mutableStateOf("") }
 
     fun addSource(source: LearningSource) {
         sources.add(0, source)
@@ -178,7 +186,8 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
             LearningSourceType.IMAGE -> "صور"
             LearningSourceType.VIDEO -> "فيديوهات"
         }
-        matchesSearch && (filter == "الكل" || filter == typeLabel)
+        val matchesFilter = when (filter) { "المفضلة" -> source.isFavorite; "الكل" -> true; else -> filter == typeLabel }
+        matchesSearch && matchesFilter
     }
 
     Column(modifier.fillMaxSize().padding(14.dp)) {
@@ -229,7 +238,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("ابحث في مكتبتك") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("الكل", "نصوص", "روابط", "صور", "فيديوهات").forEach { value ->
+            listOf("الكل", "المفضلة", "نصوص", "روابط", "صور", "فيديوهات").forEach { value ->
                 FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(value) })
             }
         }
@@ -259,7 +268,23 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                                 LearningSourceType.LINK -> Text(item.content, color = MaterialTheme.colorScheme.tertiary, maxLines = 2)
                                 LearningSourceType.IMAGE, LearningSourceType.VIDEO -> Text(item.mimeType.ifBlank { "ملف مرفق" }, style = MaterialTheme.typography.bodySmall)
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = {
+                                    val index = sources.indexOfFirst { it.id == item.id }
+                                    if (index >= 0) {
+                                        sources[index] = sources[index].copy(isFavorite = !sources[index].isFavorite)
+                                        LearningSourcesStore.save(context, sources.toList())
+                                    }
+                                }) {
+                                    Icon(if (item.isFavorite) Icons.Default.Star else Icons.Default.StarBorder, contentDescription = "تبديل المفضلة")
+                                }
+                                TextButton(onClick = {
+                                    editingSource = item
+                                    editTitle = item.title
+                                    editCategory = item.category
+                                    editContent = item.content
+                                    editError = ""
+                                }) { Icon(Icons.Default.Edit, contentDescription = null); Text("تعديل") }
                                 if (item.type != LearningSourceType.TEXT) {
                                     TextButton(onClick = {
                                         try {
@@ -287,5 +312,44 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
             }
         }
         Text("خصوصية: تُحفظ النصوص والروابط وبيانات المرفقات محلياً على الجهاز فقط. لا توجد مزامنة سحابية أو رفع إلى خادم.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+    }
+    editingSource?.let { current ->
+        AlertDialog(
+            onDismissRequest = { editingSource = null },
+            title = { Text("تعديل المصدر") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = editTitle, onValueChange = { editTitle = it.take(140) }, label = { Text("العنوان") }, singleLine = true)
+                    OutlinedTextField(value = editCategory, onValueChange = { editCategory = it.take(60) }, label = { Text("التصنيف") }, singleLine = true)
+                    if (current.type == LearningSourceType.TEXT || current.type == LearningSourceType.LINK) {
+                        OutlinedTextField(value = editContent, onValueChange = { editContent = it.take(if (current.type == LearningSourceType.TEXT) 20000 else 2048) }, label = { Text(if (current.type == LearningSourceType.TEXT) "النص" else "الرابط") }, minLines = 2)
+                    }
+                    if (editError.isNotBlank()) Text(editError, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val validation = when (current.type) {
+                        LearningSourceType.TEXT, LearningSourceType.LINK -> LearningSourceRules.validate(current.type, editTitle, editContent)
+                        else -> if (editTitle.isBlank()) "اكتب عنواناً للمصدر" else null
+                    }
+                    if (validation != null) {
+                        editError = validation
+                    } else {
+                        val index = sources.indexOfFirst { it.id == current.id }
+                        if (index >= 0) {
+                            sources[index] = current.copy(
+                                title = editTitle.trim(),
+                                category = editCategory.trim(),
+                                content = if (current.type == LearningSourceType.TEXT || current.type == LearningSourceType.LINK) editContent.trim() else current.content
+                            )
+                            LearningSourcesStore.save(context, sources.toList())
+                        }
+                        editingSource = null
+                    }
+                }) { Text("حفظ التعديل") }
+            },
+            dismissButton = { TextButton(onClick = { editingSource = null }) { Text("إلغاء") } }
+        )
     }
 }
