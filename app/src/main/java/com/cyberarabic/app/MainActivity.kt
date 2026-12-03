@@ -508,7 +508,7 @@ fun CommandLabScreen(command: String, onCommand: (String) -> Unit, modifier: Mod
                 Text("تكامل Termux الاختياري", fontWeight = FontWeight.Bold)
                 Text(if (termuxInstalled) "تم العثور على حزمة Termux الرسمية." else "لم يتم العثور على Termux (com.termux) على الجهاز.")
                 Text(if (permissionGranted) "صلاحية RUN_COMMAND ممنوحة." else "صلاحية RUN_COMMAND غير ممنوحة؛ اطلبها من Android عند الحاجة.")
-                Text("يتطلب Termux أيضاً ضبط allow-external-apps=true في ملف ~/.termux/termux.properties. لا يغيّر التطبيق هذا الإعداد نيابةً عنك.")
+                Text("يتطلب Termux أيضاً ضبط allow-external-apps=true في ملف ~/.termux/termux.properties. لا يغيّر التطبيق هذا الإعداد نيابةً عنك.")\n                Text("استقبال النتائج يتطلب Termux 0.109 أو أحدث.")
                 Button(
                     onClick = {
                         termuxInstalled = runCatching { context.packageManager.getPackageInfo("com.termux", 0) }.isSuccess
