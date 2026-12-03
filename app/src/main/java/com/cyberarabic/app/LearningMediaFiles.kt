@@ -1,0 +1,58 @@
+package com.cyberarabic.app
+
+import android.content.Context
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+
+internal object LearningMediaFiles {
+    private const val AUTHORITY = "com.cyberarabic.app.files"
+    private const val MAX_IMAGE_BYTES = 25L * 1024 * 1024
+    private const val MAX_VIDEO_BYTES = 250L * 1024 * 1024
+
+    fun isManaged(uriString: String): Boolean =
+        runCatching { Uri.parse(uriString).authority == AUTHORITY }.getOrDefault(false)
+
+    fun copyIntoPrivateStorage(context: Context, source: Uri, mimeType: String): String {
+        val isImage = mimeType.startsWith("image/")
+        require(isImage || mimeType.startsWith("video/")) { "نوع وسائط غير مدعوم" }
+        val limit = if (isImage) MAX_IMAGE_BYTES else MAX_VIDEO_BYTES
+        val extension = mimeType.substringAfter('/').substringBefore(';').lowercase()
+            .filter { it.isLetterOrDigit() }.take(8).ifBlank { if (isImage) "img" else "vid" }
+        val directory = File(context.filesDir, "learning-media").apply { if (!exists()) check(mkdirs()) }
+        val destination = File(directory, "${UUID.randomUUID()}.$extension")
+        try {
+            val input = context.contentResolver.openInputStream(source) ?: error("تعذر قراءة الملف المحدد")
+            input.use { stream ->
+                FileOutputStream(destination).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= limit) { if (isImage) "حجم الصورة يتجاوز 25 ميجابايت" else "حجم الفيديو يتجاوز 250 ميجابايت" }
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            require(destination.length() > 0L) { "الملف المحدد فارغ" }
+            return FileProvider.getUriForFile(context, AUTHORITY, destination).toString()
+        } catch (error: Exception) {
+            destination.delete()
+            throw error
+        }
+    }
+
+    fun deleteManaged(context: Context, uriString: String) {
+        if (!isManaged(uriString)) return
+        val name = Uri.parse(uriString).lastPathSegment ?: return
+        if (name.contains('/') || name.contains('\\')) return
+        val directory = File(context.filesDir, "learning-media").canonicalFile
+        val file = File(directory, name).canonicalFile
+        if (file.parentFile == directory) file.delete()
+    }
+}
