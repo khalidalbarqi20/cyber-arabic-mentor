@@ -6,6 +6,26 @@ import android.content.Intent
 import android.net.Uri
 
 internal object LearningSourceSharing {
+    fun fromSharedText(rawText: String?, rawSubject: String?): LearningSource? {
+        val text = rawText?.trim().orEmpty()
+        if (text.isBlank()) return null
+        val isLink = LearningSourceRules.isValidWebLink(text)
+        val type = if (isLink) LearningSourceType.LINK else LearningSourceType.TEXT
+        val title = rawSubject?.trim().orEmpty().ifBlank { if (isLink) "رابط وارد" else "مشاركة واردة" }.take(120)
+        return LearningSource(
+            id = java.util.UUID.randomUUID().toString(),
+            type = type,
+            title = title,
+            content = text.take(if (isLink) 2048 else 20000)
+        )
+    }
+
+    fun mediaTypeForMime(mimeType: String): LearningSourceType? = when {
+        mimeType.startsWith("image/") -> LearningSourceType.IMAGE
+        mimeType.startsWith("video/") -> LearningSourceType.VIDEO
+        else -> null
+    }
+
     fun share(context: Context, source: LearningSource) {
         val intent = Intent(Intent.ACTION_SEND).apply {
             when (source.type) {
