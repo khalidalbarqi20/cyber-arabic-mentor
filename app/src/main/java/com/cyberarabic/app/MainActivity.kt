@@ -1,9 +1,12 @@
 package com.cyberarabic.app
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +39,7 @@ data class ChatLine(val fromUser: Boolean, val text: String)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { CyberArabicApp(applicationContext) }
+        setContent { CyberArabicApp(this) }
     }
 }
 
@@ -414,11 +418,59 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
 
 @Composable
 fun CommandLabScreen(command: String, onCommand: (String) -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     val explanation = remember(command) { CommandExplainer.explain(command) }
+    val safety = remember(command) { CommandSafetyAnalyzer.analyze(command) }
+    val spec = remember(command) { TermuxCommandPolicy.prepare(command) }
+    var termuxInstalled by remember {
+        mutableStateOf(runCatching { context.packageManager.getPackageInfo("com.termux", 0) }.isSuccess)
+    }
+    var permissionGranted by remember {
+        mutableStateOf(context.checkSelfPermission("com.termux.permission.RUN_COMMAND") == PackageManager.PERMISSION_GRANTED)
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        permissionGranted = it
+    }
+    var showConfirmation by remember { mutableStateOf(false) }
+    var executionStatus by remember { mutableStateOf("لم يتم تشغيل أي أمر في هذه الجلسة.") }
+    val prefs = remember(context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    var lastResult by remember { mutableStateOf(prefs.getString("termux_last_result", null)) }
+
+    if (showConfirmation && spec != null) {
+        AlertDialog(
+            onDismissRequest = { showConfirmation = false },
+            title = { Text("تأكيد تشغيل أمر واحد") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("الأمر الذي سيُرسل إلى Termux:")
+                    Text(spec.displayCommand, fontWeight = FontWeight.Bold)
+                    Text("المسار التنفيذي الثابت: " + spec.executablePath)
+                    Text("المعاملات: " + if (spec.arguments.isEmpty()) "لا توجد" else spec.arguments.joinToString(" "))
+                    Text("الأثر المتوقع: " + spec.impact)
+                    Text("سيُرسل الناتج إلى التطبيق لعرضه. لن تُحفظ موافقتك للأوامر التالية.")
+                    Text("لا تستخدم إلا على جهازك وبصلاحية واضحة.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showConfirmation = false
+                    try {
+                        TermuxCommandLauncher.launch(context, spec)
+                        executionStatus = "أُرسل الطلب إلى خدمة Termux. انتظر النتيجة ثم اضغط تحديث النتيجة."
+                    } catch (e: Exception) {
+                        executionStatus = "تعذر إرسال الأمر: ${e.message ?: e.javaClass.simpleName}. تحقق من صلاحية RUN_COMMAND وإعداد Termux."
+                    }
+                }) { Text("أوافق على هذا الأمر فقط") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmation = false }) { Text("إلغاء") }
+            }
+        )
+    }
+
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("مختبر شرح الأوامر", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("تحليل تعليمي فقط؛ لا ينفذ هذا الإصدار أي أمر ولا يرسل أوامر إلى Termux.")
-        val safety = remember(command) { CommandSafetyAnalyzer.analyze(command) }
+        Text("لا يُنفّذ أي أمر تلقائياً. التنفيذ الاختياري يتطلب قائمة سماح ضيقة وموافقة منفصلة لكل مرة.")
         Spacer(Modifier.height(10.dp))
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.padding(12.dp)) {
@@ -431,7 +483,7 @@ fun CommandLabScreen(command: String, onCommand: (String) -> Unit, modifier: Mod
                 })
                 Text(safety.reason)
                 if (safety.detectedShellFeatures.isNotEmpty()) Text("مكوّنات shell: " + safety.detectedShellFeatures.joinToString("، "))
-                Text(if (safety.handoffAllowed) "مؤهل مبدئياً لقائمة السماح المحدودة؛ لا يعني أنه نُفّذ أو سيُنفّذ." else "غير مؤهل للتسليم المباشر إلى Termux.")
+                Text(if (spec != null) "الأمر موجود في قائمة السماح التنفيذية الدقيقة." else "هذا النص غير موجود في قائمة السماح التنفيذية؛ لن يُرسل إلى Termux.")
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -451,8 +503,41 @@ fun CommandLabScreen(command: String, onCommand: (String) -> Unit, modifier: Mod
             }
         }
         Spacer(Modifier.height(12.dp))
+        Card {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("تكامل Termux الاختياري", fontWeight = FontWeight.Bold)
+                Text(if (termuxInstalled) "تم العثور على حزمة Termux الرسمية." else "لم يتم العثور على Termux (com.termux) على الجهاز.")
+                Text(if (permissionGranted) "صلاحية RUN_COMMAND ممنوحة." else "صلاحية RUN_COMMAND غير ممنوحة؛ اطلبها من Android عند الحاجة.")
+                Text("يتطلب Termux أيضاً ضبط allow-external-apps=true في ملف ~/.termux/termux.properties. لا يغيّر التطبيق هذا الإعداد نيابةً عنك.")
+                Text("استقبال النتائج يتطلب Termux 0.109 أو أحدث.")
+                Button(
+                    onClick = {
+                        termuxInstalled = runCatching { context.packageManager.getPackageInfo("com.termux", 0) }.isSuccess
+                        permissionGranted = context.checkSelfPermission("com.termux.permission.RUN_COMMAND") == PackageManager.PERMISSION_GRANTED
+                        when {
+                            !termuxInstalled -> executionStatus = "ثبّت Termux من مصدره الرسمي أولاً، ثم أعد المحاولة."
+                            !permissionGranted -> permissionLauncher.launch("com.termux.permission.RUN_COMMAND")
+                            spec == null -> executionStatus = "الأمر غير مسموح في قائمة التنفيذ الحالية."
+                            else -> showConfirmation = true
+                        }
+                    },
+                    enabled = spec != null
+                ) { Text(if (permissionGranted) "معاينة وموافقة قبل التشغيل" else "طلب الصلاحية ثم المتابعة") }
+                Text(executionStatus, style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { lastResult = prefs.getString("termux_last_result", null) }) { Text("تحديث النتيجة") }
+                    TextButton(onClick = { lastResult = null }) { Text("إخفاء النتيجة") }
+                }
+                if (!lastResult.isNullOrBlank()) {
+                    Divider()
+                    Text("آخر نتيجة مستلمة", fontWeight = FontWeight.Bold)
+                    Text(lastResult.orEmpty())
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         Text("أمثلة للتجربة", fontWeight = FontWeight.Bold)
-        listOf("pwd", "ls -la", "ip addr", "whoami", "nmap -sV 127.0.0.1", "curl -I https://example.com", "dig example.com", "ping -c 4 127.0.0.1").forEach {
+        listOf("pwd", "ls -la", "ip addr show", "ip route show", "whoami", "nmap -sV 127.0.0.1", "curl -I https://example.com", "ping -c 2 127.0.0.1").forEach {
             TextButton(onClick = { onCommand(it) }) { Text(it) }
         }
     }
