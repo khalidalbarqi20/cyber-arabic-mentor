@@ -142,7 +142,8 @@ fun CyberArabicApp(context: Context) {
                 11 -> ProTechniquesScreen(Modifier.padding(padding))
                 12 -> RealWorldPuzzlesScreen(context, Modifier.padding(padding))
                 13 -> PracticalLabsScreen(context, Modifier.padding(padding))
-                14 -> LearningPathwaysScreen(context, onOpenAcademy = { tab = 1 }, modifier = Modifier.padding(padding))\n                15 -> LearningSourcesScreen(context, Modifier.padding(padding))
+                14 -> LearningPathwaysScreen(context, onOpenAcademy = { tab = 1 }, modifier = Modifier.padding(padding))
+                15 -> LearningSourcesScreen(context, Modifier.padding(padding))
             }
         }
     }
