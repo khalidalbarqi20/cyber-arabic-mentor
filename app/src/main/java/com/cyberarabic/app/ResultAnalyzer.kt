@@ -216,7 +216,7 @@ internal object ResultAnalyzer {
         val listeners = text.lineSequence().mapNotNull { line ->
             val match = rowPattern.find(line) ?: return@mapNotNull null
             match.groupValues[1].lowercase() to match.groupValues[2]
-        }.distinct().toList()
+        }.filter { it.first == "tcp" }.distinct().toList()
         if (listeners.isEmpty()) return null
         return buildString {
             append("تحليل مقابس الاستماع (ss)")
