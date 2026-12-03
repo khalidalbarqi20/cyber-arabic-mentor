@@ -41,6 +41,9 @@ class IncidentTimelineAnalyzerTest {
         """.trimIndent()
 
         val result = IncidentTimelineAnalyzer.analyze(output)
-        assertNull(result)
+        assertNotNull(result)
+        assertTrue(result!!.contains("الأحداث المرتبة زمنياً: 2"))
+        assertTrue(result.contains("serial 100"))
+        assertTrue(result.contains("USER_AUTH/SYSCALL"))
     }
 }
