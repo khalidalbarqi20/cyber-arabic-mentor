@@ -207,7 +207,7 @@ fun AcademyScreen(context: Context, modifier: Modifier = Modifier) {
     LaunchedEffect(lesson.id) {
         selectedAnswer = -1
         showHint = false
-        submitted = completedIds.contains(lesson.id)
+        submitted = false
     }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
