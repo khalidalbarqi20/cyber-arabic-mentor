@@ -250,7 +250,13 @@ fun ScenarioTrainingScreen(context: Context, modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(8.dp))
             if (!checked) {
-                Button(onClick = { checked = true }, enabled = selectedChoice in selected.choices.indices, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = {
+                    checked = true
+                    if (selectedChoice == selected.correctIndex && selected.id !in completed) {
+                        completed = completed + selected.id
+                        ScenarioTrainingProgress.save(context, completed)
+                    }
+                }, enabled = selectedChoice in selected.choices.indices, modifier = Modifier.fillMaxWidth()) {
                     Text("تحقق من إجابتي")
                 }
             } else {
@@ -264,10 +270,6 @@ fun ScenarioTrainingScreen(context: Context, modifier: Modifier = Modifier) {
                         Spacer(Modifier.height(8.dp))
                         Text("مهمتك العملية", fontWeight = FontWeight.Bold)
                         Text(selected.practicalTask)
-                        if (correct && selected.id !in completed) {
-                            completed = completed + selected.id
-                            ScenarioTrainingProgress.save(context, completed)
-                        }
                         if (!correct) {
                             TextButton(onClick = { checked = false; selectedChoice = -1 }) { Text("حاول مرة أخرى") }
                         }
