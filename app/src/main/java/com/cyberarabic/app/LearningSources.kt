@@ -338,6 +338,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
             }
         }
         Text("النسخة الكاملة ZIP تشمل النصوص والروابط والتصنيفات والمفضلة وارتباطات الدروس والمختبرات والمسارات وملفات الصور والفيديو. خيارات JSON القديمة تحفظ النصوص والروابط فقط.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+        Text("تنبيه خصوصية: ملف ZIP غير مشفر؛ احفظه في مكان موثوق ولا تستورد ملفات من مصدر مجهول. بصمات SHA-256 تكشف تلف الملف ولا تثبت هوية مصدره.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
         Text("مساحة المرفقات: ${mediaUsage / (1024 * 1024)} / 500 ميجابايت", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
         OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("ابحث في مكتبتك") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
