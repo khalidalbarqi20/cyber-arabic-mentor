@@ -8,6 +8,8 @@ internal data class DiagnosticFinding(
     val safeNextStep: String
 )
 
+private data class NmapPortRow(val port: String, val protocol: String, val state: String, val service: String, val version: String)
+
 internal object ResultAnalyzer {
     fun analyze(raw: String): String {
         val text = raw.trim()
@@ -79,10 +81,9 @@ internal object ResultAnalyzer {
 
     private fun analyzeNmap(text: String): String? {
         val rowPattern = Regex("""^\s*(\d+)/(tcp|udp)\s+(open|closed|filtered|open\|filtered)\s+(\S+)(?:\s+(.*))?$""", RegexOption.IGNORE_CASE)
-        data class PortRow(val port: String, val protocol: String, val state: String, val service: String, val version: String)
         val rows = text.lineSequence().mapNotNull { line ->
             val match = rowPattern.find(line) ?: return@mapNotNull null
-            PortRow(
+            NmapPortRow(
                 match.groupValues[1],
                 match.groupValues[2].lowercase(),
                 match.groupValues[3].lowercase(),
