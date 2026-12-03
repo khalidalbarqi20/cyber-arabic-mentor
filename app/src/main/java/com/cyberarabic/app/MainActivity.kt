@@ -1,6 +1,7 @@
 package com.cyberarabic.app
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -37,17 +38,29 @@ private const val DEFAULT_ENDPOINT = "http://127.0.0.1:8080/v1/chat/completions"
 data class ChatLine(val fromUser: Boolean, val text: String)
 
 class MainActivity : ComponentActivity() {
+    private val incomingShare = mutableStateOf<Intent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { CyberArabicApp(this) }
+        incomingShare.value = intent.takeIf { it.action == Intent.ACTION_SEND || it.action == Intent.ACTION_SEND_MULTIPLE }
+        setContent {
+            CyberArabicApp(this, incomingShare.value) { incomingShare.value = null }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incomingShare.value = intent.takeIf { it.action == Intent.ACTION_SEND || it.action == Intent.ACTION_SEND_MULTIPLE }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CyberArabicApp(context: Context) {
+fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsumed: () -> Unit = {}) {
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var tab by remember { mutableIntStateOf(0) }
+    LaunchedEffect(incomingShare) { if (incomingShare != null) tab = 15 }
     var endpoint by remember { mutableStateOf(prefs.getString("endpoint", DEFAULT_ENDPOINT) ?: DEFAULT_ENDPOINT) }
     var input by remember { mutableStateOf("") }
     var draftCommand by remember { mutableStateOf("nmap -sV 127.0.0.1") }
@@ -143,7 +156,7 @@ fun CyberArabicApp(context: Context) {
                 12 -> RealWorldPuzzlesScreen(context, Modifier.padding(padding))
                 13 -> PracticalLabsScreen(context, Modifier.padding(padding))
                 14 -> LearningPathwaysScreen(context, onOpenAcademy = { tab = 1 }, modifier = Modifier.padding(padding))
-                15 -> LearningSourcesScreen(context, Modifier.padding(padding))
+                15 -> LearningSourcesScreen(context, Modifier.padding(padding), incomingShare, onShareConsumed)
             }
         }
     }
