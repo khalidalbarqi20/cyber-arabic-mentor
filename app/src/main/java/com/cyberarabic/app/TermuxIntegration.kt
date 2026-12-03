@@ -66,11 +66,11 @@ internal data class TermuxExecutionResult(
     val errorMessage: String
 ) {
     fun toDisplayText(): String = buildString {
-        if (stdout.isNotBlank()) append("المخرجات:\\n").append(stdout.take(6000)).append("\\n")
-        if (stderr.isNotBlank()) append("الأخطاء:\\n").append(stderr.take(3000)).append("\\n")
-        if (exitCode != null) append("رمز الخروج: ").append(exitCode).append("\\n")
-        if (errorCode != null && errorCode != -1) append("رمز خطأ خدمة Termux: ").append(errorCode).append("\\n")
-        if (errorMessage.isNotBlank()) append("تفاصيل الخدمة: ").append(errorMessage.take(1500)).append("\\n")
+        if (stdout.isNotBlank()) append("المخرجات:\n").append(stdout.take(6000)).append("\n")
+        if (stderr.isNotBlank()) append("الأخطاء:\n").append(stderr.take(3000)).append("\n")
+        if (exitCode != null) append("رمز الخروج: ").append(exitCode).append("\n")
+        if (errorCode != null && errorCode != -1) append("رمز خطأ خدمة Termux: ").append(errorCode).append("\n")
+        if (errorMessage.isNotBlank()) append("تفاصيل الخدمة: ").append(errorMessage.take(1500)).append("\n")
         if (isEmpty()) append("لم تصل مخرجات من Termux.")
     }
 }
