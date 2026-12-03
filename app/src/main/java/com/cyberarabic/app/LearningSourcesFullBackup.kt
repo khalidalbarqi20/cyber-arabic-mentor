@@ -61,6 +61,7 @@ internal object LearningSourcesFullBackup {
                 }
                 if (source.type == LearningSourceType.IMAGE || source.type == LearningSourceType.VIDEO) {
                     require(source.uri.isNotBlank()) { "المرفق «${source.title}» لا يملك ملفاً صالحاً" }
+                    require(if (source.type == LearningSourceType.IMAGE) source.mimeType.startsWith("image/") else source.mimeType.startsWith("video/")) { "نوع الملف غير مطابق للمرفق «${source.title}»" }
                     val entryName = "media/${UUID.randomUUID()}.${source.mimeType.substringAfter('/').substringBefore(';').filter { it.isLetterOrDigit() }.take(8).ifBlank { "bin" }}"
                     val digest = MessageDigest.getInstance("SHA-256")
                     var itemBytes = 0L
@@ -146,7 +147,7 @@ internal object LearningSourcesFullBackup {
                             }
                             manifestBytes = output.toByteArray()
                         }
-                        entry.name.matches(Regex(MEDIA_ENTRY_PATTERN)) -> {
+                        isSafeMediaEntryName(entry.name) -> {
                             require(!stagedMedia.containsKey(entry.name)) { "اسم مرفق مكرر داخل النسخة" }
                             val destination = File(staging, UUID.randomUUID().toString())
                             val digest = MessageDigest.getInstance("SHA-256")
@@ -193,6 +194,7 @@ internal object LearningSourcesFullBackup {
                 val title = row.optString("title").take(120).trim()
                 val content = row.optString("content").take(if (type == LearningSourceType.TEXT) 20000 else 2048).trim()
                 val category = row.optString("category").take(60).trim()
+                require(title.isNotBlank()) { "يوجد مصدر بلا عنوان" }
                 val mime = row.optString("mimeType").take(120)
                 val mediaEntry = row.optString("mediaEntry").takeIf { it.isNotBlank() }
                 when (type) {
@@ -200,7 +202,7 @@ internal object LearningSourcesFullBackup {
                         require(LearningSourceRules.validate(type, title, content) == null) { "محتوى غير صالح للمصدر «$title»" }
                     LearningSourceType.IMAGE, LearningSourceType.VIDEO -> {
                         require(if (type == LearningSourceType.IMAGE) mime.startsWith("image/") else mime.startsWith("video/")) { "نوع ملف غير مطابق للمرفق «$title»" }
-                        require(mediaEntry != null && mediaEntry.matches(Regex(MEDIA_ENTRY_PATTERN))) { "مرجع المرفق غير صالح للمصدر «$title»" }
+                        require(mediaEntry != null && isSafeMediaEntryName(mediaEntry)) { "مرجع المرفق غير صالح للمصدر «$title»" }
                         val staged = stagedMedia[mediaEntry] ?: error("ملف المرفق غير موجود للمصدر «$title»")
                         val maxItem = if (type == LearningSourceType.IMAGE) MAX_IMAGE_BYTES else MAX_VIDEO_BYTES
                         require(staged.length() in 1..maxItem) { "حجم المرفق غير صالح للمصدر «$title»" }
@@ -218,7 +220,7 @@ internal object LearningSourcesFullBackup {
                     isFavorite = row.optBoolean("isFavorite", false)
                 )
             }
-            require(mediaEntryBySource.values.toSet().size == stagedMedia.size) { "النسخة تحتوي مرفقات غير مرتبطة بمصدر أو مرفقات مكررة" }
+            require(mediaEntryBySource.values.size == stagedMedia.size && mediaEntryBySource.values.toSet().size == mediaEntryBySource.values.size) { "النسخة تحتوي مرفقات غير مرتبطة بمصدر أو مرفقات مكررة" }
 
             val linkJson = root.optJSONObject("links") ?: error("روابط المحتوى غير موجودة")
             val idMap = linkedMapOf<String, String>()
@@ -267,6 +269,8 @@ internal object LearningSourcesFullBackup {
             staging.deleteRecursively()
         }
     }
+
+    internal fun isSafeMediaEntryName(name: String): Boolean = name.matches(Regex(MEDIA_ENTRY_PATTERN))
 
     private fun File.sha256(): String {
         val digest = MessageDigest.getInstance("SHA-256")
