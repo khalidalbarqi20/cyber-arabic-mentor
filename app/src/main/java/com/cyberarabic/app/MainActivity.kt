@@ -295,6 +295,11 @@ private fun AssistantImagePreview(path: String, modifier: Modifier = Modifier) {
     val bitmap by produceState<Bitmap?>(initialValue = null, key1 = path) {
         value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
     }
+    DisposableEffect(bitmap) {
+        onDispose {
+            bitmap?.let { if (!it.isRecycled) it.recycle() }
+        }
+    }
     if (bitmap != null) {
         Image(
             bitmap = bitmap!!.asImageBitmap(),
