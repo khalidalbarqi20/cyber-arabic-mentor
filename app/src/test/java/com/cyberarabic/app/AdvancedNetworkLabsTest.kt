@@ -29,6 +29,10 @@ class AdvancedNetworkLabsTest {
         assertEquals("172.16.8.0", third?.network)
         assertEquals("172.16.9.255", third?.broadcast)
         assertEquals(510L, third?.usableHosts)
+
+        val pointToPoint = SubnetCalculator.calculate("10.0.0.0/31")
+        assertEquals(0L, pointToPoint?.usableHosts)
+        assertNull(pointToPoint?.firstHost)
     }
 
     @Test fun rejectsInvalidIpv4AndPrefixValues() {
