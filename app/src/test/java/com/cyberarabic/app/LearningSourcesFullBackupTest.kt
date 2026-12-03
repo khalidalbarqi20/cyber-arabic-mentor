@@ -11,6 +11,8 @@ class LearningSourcesFullBackupTest {
         assertFalse(LearningSourcesFullBackup.isSafeMediaEntryName("media/../../private.db"))
         assertFalse(LearningSourcesFullBackup.isSafeMediaEntryName("/media/photo.jpg"))
         assertFalse(LearningSourcesFullBackup.isSafeMediaEntryName("media/subfolder/photo.jpg"))
+        assertFalse(LearningSourcesFullBackup.isSafeMediaEntryName("media/.."))
+        assertFalse(LearningSourcesFullBackup.isSafeMediaEntryName("media/."))
         assertFalse(LearningSourcesFullBackup.isSafeMediaEntryName("other/photo.jpg"))
     }
 }
