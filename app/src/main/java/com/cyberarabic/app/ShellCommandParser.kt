@@ -105,12 +105,189 @@ internal object ShellCommandParser {
                     rawSegment.append(c)
                     i++
                 }
-                c == '$' && input.getOrNull(i + 1) == '(' -> {
+                c == '                (c == '<' || c == '>') && input.getOrNull(i + 1) == '(' -> {
+                    warnings += "Process substitution موجودة؛ لا يدعمها هذا التحليل المعجمي"
+                    token.append(c)
+                    rawSegment.append(c)
+                    i++
+                }
+                c == '#' && token.isEmpty() -> {
+                    while (i < input.length && input[i] != '\n') i++
+                }
+                c.isWhitespace() -> {
+                    rawSegment.append(c)
+                    flushToken()
+                    if (c == '\n') {
+                        flushSegment()
+                        seenOperators += "\n"
+                    }
+                    i++
+                }
+                else -> {
+                    val op = operators.firstOrNull { input.startsWith(it, i) }
+                    if (op != null) {
+                        flushSegment()
+                        seenOperators += op
+                        i += op.length
+                    } else {
+                        token.append(c)
+                        rawSegment.append(c)
+                        i++
+                    }
+                }
+            }
+        }
+
+        if (quote != null) warnings += "اقتباس غير مغلق"
+        if (escaped) warnings += "شرطة هروب نهائية غير مكتملة"
+        if (substitutionDepth > 0) warnings += "استبدال أوامر غير مكتمل؛ الأقواس غير متوازنة"
+        if (backtick) warnings += "اقتباس backtick غير مغلق"
+        flushSegment()
+
+        if (seenOperators.any { it == "<<" || it == "<<<" }) {
+            warnings += "Here-document أو Here-string موجود؛ لا يُحلّل محتوى الإدخال اللاحق بالكامل"
+        }
+        if (seenOperators.any { it == "&" }) {
+            warnings += "عامل التشغيل بالخلفية (&) موجود؛ ترتيب التنفيذ والتزامن خارج نطاق هذا الشرح"
+        }
+        if (input.contains('$' + "{")) {
+            warnings += "توسعة متغيرات بصيغة الأقواس لم تُقيّم"
+        }
+        return ShellParseResult(segments, seenOperators, warnings.toList())
+    }
+}
+ && input.getOrNull(i + 1) == '(' -> {
                     substitutionDepth = 1
                     warnings += "استبدال أوامر $() موجود؛ لم يُحلّل محتواه كأمر مستقل"
                     token.append(c).append('(')
                     rawSegment.append(c).append('(')
                     i += 2
+                }
+                c == '                (c == '<' || c == '>') && input.getOrNull(i + 1) == '(' -> {
+                    warnings += "Process substitution موجودة؛ لا يدعمها هذا التحليل المعجمي"
+                    token.append(c)
+                    rawSegment.append(c)
+                    i++
+                }
+                c == '#' && token.isEmpty() -> {
+                    while (i < input.length && input[i] != '\n') i++
+                }
+                c.isWhitespace() -> {
+                    rawSegment.append(c)
+                    flushToken()
+                    if (c == '\n') {
+                        flushSegment()
+                        seenOperators += "\n"
+                    }
+                    i++
+                }
+                else -> {
+                    val op = operators.firstOrNull { input.startsWith(it, i) }
+                    if (op != null) {
+                        flushSegment()
+                        seenOperators += op
+                        i += op.length
+                    } else {
+                        token.append(c)
+                        rawSegment.append(c)
+                        i++
+                    }
+                }
+            }
+        }
+
+        if (quote != null) warnings += "اقتباس غير مغلق"
+        if (escaped) warnings += "شرطة هروب نهائية غير مكتملة"
+        if (substitutionDepth > 0) warnings += "استبدال أوامر غير مكتمل؛ الأقواس غير متوازنة"
+        if (backtick) warnings += "اقتباس backtick غير مغلق"
+        flushSegment()
+
+        if (seenOperators.any { it == "<<" || it == "<<<" }) {
+            warnings += "Here-document أو Here-string موجود؛ لا يُحلّل محتوى الإدخال اللاحق بالكامل"
+        }
+        if (seenOperators.any { it == "&" }) {
+            warnings += "عامل التشغيل بالخلفية (&) موجود؛ ترتيب التنفيذ والتزامن خارج نطاق هذا الشرح"
+        }
+        if (input.contains('$' + "{")) {
+            warnings += "توسعة متغيرات بصيغة الأقواس لم تُقيّم"
+        }
+        return ShellParseResult(segments, seenOperators, warnings.toList())
+    }
+}
+ && (input.getOrNull(i + 1) == '{' || input.getOrNull(i + 1)?.isLetterOrDigit() == true || input.getOrNull(i + 1) in setOf('@', '*', '#', '?', '                (c == '<' || c == '>') && input.getOrNull(i + 1) == '(' -> {
+                    warnings += "Process substitution موجودة؛ لا يدعمها هذا التحليل المعجمي"
+                    token.append(c)
+                    rawSegment.append(c)
+                    i++
+                }
+                c == '#' && token.isEmpty() -> {
+                    while (i < input.length && input[i] != '\n') i++
+                }
+                c.isWhitespace() -> {
+                    rawSegment.append(c)
+                    flushToken()
+                    if (c == '\n') {
+                        flushSegment()
+                        seenOperators += "\n"
+                    }
+                    i++
+                }
+                else -> {
+                    val op = operators.firstOrNull { input.startsWith(it, i) }
+                    if (op != null) {
+                        flushSegment()
+                        seenOperators += op
+                        i += op.length
+                    } else {
+                        token.append(c)
+                        rawSegment.append(c)
+                        i++
+                    }
+                }
+            }
+        }
+
+        if (quote != null) warnings += "اقتباس غير مغلق"
+        if (escaped) warnings += "شرطة هروب نهائية غير مكتملة"
+        if (substitutionDepth > 0) warnings += "استبدال أوامر غير مكتمل؛ الأقواس غير متوازنة"
+        if (backtick) warnings += "اقتباس backtick غير مغلق"
+        flushSegment()
+
+        if (seenOperators.any { it == "<<" || it == "<<<" }) {
+            warnings += "Here-document أو Here-string موجود؛ لا يُحلّل محتوى الإدخال اللاحق بالكامل"
+        }
+        if (seenOperators.any { it == "&" }) {
+            warnings += "عامل التشغيل بالخلفية (&) موجود؛ ترتيب التنفيذ والتزامن خارج نطاق هذا الشرح"
+        }
+        if (input.contains('$' + "{")) {
+            warnings += "توسعة متغيرات بصيغة الأقواس لم تُقيّم"
+        }
+        return ShellParseResult(segments, seenOperators, warnings.toList())
+    }
+}
+, '!')) -> {
+                    warnings += "توسعة متغيرات shell موجودة؛ لم تُقيّم"
+                    token.append(c)
+                    rawSegment.append(c)
+                    i++
+                }
+                c == '*' || c == '?' || c == '[' -> {
+                    warnings += "نمط glob موجود؛ لم تُوسّع أسماء الملفات"
+                    token.append(c)
+                    rawSegment.append(c)
+                    i++
+                }
+                c == '~' && (i == 0 || input[i - 1].isWhitespace()) -> {
+                    warnings += "توسعة tilde محتملة؛ لم تُقيّم"
+                    token.append(c)
+                    rawSegment.append(c)
+                    i++
+                }
+                c in setOf('(', ')', '{', '}') -> {
+                    warnings += "أقواس shell أو تجميع موجودة؛ لا يُحلّل نطاقها الدلالي"
+                    token.append(c)
+                    rawSegment.append(c)
+                    i++
                 }
                 (c == '<' || c == '>') && input.getOrNull(i + 1) == '(' -> {
                     warnings += "Process substitution موجودة؛ لا يدعمها هذا التحليل المعجمي"
