@@ -45,11 +45,7 @@ fun CyberArabicApp(context: Context) {
     var endpoint by remember { mutableStateOf(prefs.getString("endpoint", DEFAULT_ENDPOINT) ?: DEFAULT_ENDPOINT) }
     var input by remember { mutableStateOf("") }
     var draftCommand by remember { mutableStateOf("nmap -sV 127.0.0.1") }
-    var messages by remember {
-        mutableStateOf(
-            listOf(ChatLine(false, "أهلاً بك في سايبر عربي. اكتب سؤالك، أو الصق أمراً أو نتيجة أو رسالة خطأ لتحليلها."))
-        )
-    }
+    var messages by remember { mutableStateOf(ChatStore.load(context)) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
     val scope = rememberCoroutineScope()
@@ -92,12 +88,16 @@ fun CyberArabicApp(context: Context) {
                     onSend = {
                         val q = input.trim()
                         if (q.isNotEmpty() && !busy) {
-                            messages = messages + ChatLine(true, q)
+                            val conversation = messages + ChatLine(true, q)
+                            messages = conversation
+                            ChatStore.save(context, conversation)
                             input = ""
                             busy = true
                             scope.launch {
-                                val result = CyberAssistant.answer(q, endpoint)
-                                messages = messages + ChatLine(false, result)
+                                val result = CyberAssistant.answer(conversation, endpoint)
+                                val completedConversation = conversation + ChatLine(false, result)
+                                messages = completedConversation
+                                ChatStore.save(context, completedConversation)
                                 status = if (result.startsWith("تعذر الاتصال")) "الخادم غير متصل" else "اكتمل الرد"
                                 busy = false
                             }
@@ -305,8 +305,46 @@ private object CommandExplainer {
     }
 }
 
+private object ChatStore {
+    private const val KEY_MESSAGES = "saved_chat_messages"
+    private const val MAX_SAVED_MESSAGES = 100
+
+    fun load(context: Context): List<ChatLine> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_MESSAGES, null)
+            ?: return listOf(ChatLine(false, "أهلاً بك في سايبر عربي. اكتب سؤالك، أو الصق أمراً أو نتيجة أو رسالة خطأ لتحليلها."))
+
+        return try {
+            val array = JSONArray(raw)
+            val restored = buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val text = item.optString("text")
+                    if (text.isNotBlank()) add(ChatLine(item.optBoolean("fromUser"), text))
+                }
+            }
+            restored.ifEmpty {
+                listOf(ChatLine(false, "أهلاً بك في سايبر عربي. اكتب سؤالك، أو الصق أمراً أو نتيجة أو رسالة خطأ لتحليلها."))
+            }
+        } catch (_: Exception) {
+            listOf(ChatLine(false, "تعذر استعادة المحادثة السابقة؛ بدأت محادثة جديدة."))
+        }
+    }
+
+    fun save(context: Context, messages: List<ChatLine>) {
+        val array = JSONArray()
+        messages.takeLast(MAX_SAVED_MESSAGES).forEach { line ->
+            array.put(JSONObject().put("fromUser", line.fromUser).put("text", line.text))
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_MESSAGES, array.toString())
+            .apply()
+    }
+}
+
 private object CyberAssistant {
-    suspend fun answer(question: String, endpoint: String): String = withContext(Dispatchers.IO) {
+    suspend fun answer(conversation: List<ChatLine>, endpoint: String): String = withContext(Dispatchers.IO) {
         try {
             val url = URL(endpoint.trim())
             val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -328,7 +366,13 @@ private object CyberAssistant {
                 put("model", "local-model")
                 put("messages", JSONArray().apply {
                     put(JSONObject().put("role", "system").put("content", systemPrompt))
-                    put(JSONObject().put("role", "user").put("content", question))
+                    conversation.takeLast(24).forEach { line ->
+                        put(
+                            JSONObject()
+                                .put("role", if (line.fromUser) "user" else "assistant")
+                                .put("content", line.text)
+                        )
+                    }
                 })
                 put("temperature", 0.3)
                 put("max_tokens", 1200)
