@@ -33,7 +33,7 @@ internal object TrainingAssessment {
         val questions = questionsFor(domain)
         require(questions.isNotEmpty()) { "المسار غير موجود أو لا يحتوي أسئلة" }
         require(answers.keys.containsAll(questions.map { it.id })) { "أجب عن جميع أسئلة الاختبار أولاً" }
-        require(questions.all { answers[it.id] in it.choices.indices }) { "توجد إجابة غير صالحة" }
+        require(questions.all { lesson -> answers[lesson.id]?.let { it in lesson.choices.indices } == true }) { "توجد إجابة غير صالحة" }
 
         val correct = questions.count { answers[it.id] == it.correctIndex }
         val percentage = (correct * 100) / questions.size
