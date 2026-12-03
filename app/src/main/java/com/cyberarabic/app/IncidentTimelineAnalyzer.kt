@@ -68,9 +68,11 @@ internal object IncidentTimelineAnalyzer {
                 (0 until array.length()).mapNotNull { array.optJSONObject(it) }
             }.orEmpty()
         } else {
-            val lines = trimmed.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-            if (lines.size > 1 && lines.all { it.startsWith("{") && it.endsWith("}") }) {
-                lines.mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
+            val jsonLines = trimmed.lineSequence().map { it.trim() }
+                .filter { it.startsWith("{") && it.endsWith("}") }
+                .toList()
+            if (jsonLines.isNotEmpty()) {
+                jsonLines.mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
             } else {
                 runCatching { JSONObject(trimmed) }.getOrNull()?.let { listOf(it) }.orEmpty()
             }
