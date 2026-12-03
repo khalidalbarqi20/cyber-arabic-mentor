@@ -168,6 +168,32 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
         if (!persisted) message = "أضيف الملف، لكن مزود الملفات لم يسمح بحفظ الإذن الدائم؛ قد تحتاج لإضافته مجدداً لاحقاً"
     }
 
+    val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = LearningSourcesBackup.encode(sources.toList())
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+                    ?: error("تعذر فتح ملف النسخة الاحتياطية للكتابة")
+                message = "تم تصدير نسخة احتياطية للنصوص والروابط"
+            }.onFailure { message = "فشل التصدير: ${it.message ?: "خطأ غير معروف"}" }
+        }
+    }
+    val backupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("تعذر قراءة ملف النسخة الاحتياطية")
+                require(bytes.size <= 5 * 1024 * 1024) { "حجم النسخة الاحتياطية يتجاوز 5 ميجابايت" }
+                val result = LearningSourcesBackup.decode(String(bytes, Charsets.UTF_8))
+                val existingIds = sources.map { it.id }.toSet()
+                val additions = result.sources.filterNot { it.id in existingIds }
+                sources.addAll(0, additions)
+                LearningSourcesStore.save(context, sources.toList())
+                message = "تم استيراد ${additions.size} مصدر نصي/رابط. المرفقات غير مضمنة في هذه النسخة وعددها ${result.skippedAttachments}."
+            }.onFailure { message = "تعذر استيراد النسخة: ${it.message ?: "ملف غير صالح"}" }
+        }
+    }
+
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         addPickedFile(it, LearningSourceType.IMAGE)
     }
@@ -236,6 +262,15 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
             }
         }
         Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { backupExportLauncher.launch("cyberarabic-learning-sources.json") }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FileDownload, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("تصدير نسخة")
+            }
+            OutlinedButton(onClick = { backupImportLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FileUpload, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("استيراد نسخة")
+            }
+        }
+        Text("النسخة الاحتياطية تحفظ النصوص والروابط فقط؛ ملفات الصور والفيديو لا تُنسخ حالياً ويجب الاحتفاظ بها في موقعها الأصلي.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
         OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("ابحث في مكتبتك") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("الكل", "المفضلة", "نصوص", "روابط", "صور", "فيديوهات").forEach { value ->
