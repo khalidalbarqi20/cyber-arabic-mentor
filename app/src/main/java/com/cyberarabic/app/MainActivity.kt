@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -45,11 +47,12 @@ fun CyberArabicApp(context: Context) {
     var endpoint by remember { mutableStateOf(prefs.getString("endpoint", DEFAULT_ENDPOINT) ?: DEFAULT_ENDPOINT) }
     var input by remember { mutableStateOf("") }
     var draftCommand by remember { mutableStateOf("nmap -sV 127.0.0.1") }
+    var diagnosticInput by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(ChatStore.load(context)) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
     val scope = rememberCoroutineScope()
-    val tabs = listOf("المعلّم", "الأكاديمية", "مختبر الأوامر", "الإعدادات")
+    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات")
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(
@@ -72,7 +75,7 @@ fun CyberArabicApp(context: Context) {
                             onClick = { tab = i },
                             icon = {
                                 Icon(
-                                    listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Terminal, Icons.Default.Settings)[i],
+                                    listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings)[i],
                                     contentDescription = null
                                 )
                             },
@@ -106,7 +109,9 @@ fun CyberArabicApp(context: Context) {
                     modifier = Modifier.padding(padding)
                 )
                 1 -> AcademyScreen(Modifier.padding(padding))
-                2 -> CommandLabScreen(draftCommand, { draftCommand = it }, Modifier.padding(padding))
+                2 -> ToolLibraryScreen(Modifier.padding(padding))
+                3 -> ResultAnalysisScreen(diagnosticInput, { diagnosticInput = it }, Modifier.padding(padding))
+                4 -> CommandLabScreen(draftCommand, { draftCommand = it }, Modifier.padding(padding))
                 else -> SettingsScreen(
                     endpoint,
                     onEndpoint = { endpoint = it },
@@ -203,6 +208,78 @@ fun AcademyScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+
+@Composable
+fun ToolLibraryScreen(modifier: Modifier = Modifier) {
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("الكل") }
+    val uriHandler = LocalUriHandler.current
+    val filtered = remember(query, category) {
+        ToolCatalog.tools.filter { tool ->
+            (category == "الكل" || tool.category == category) &&
+                (query.isBlank() || listOf(tool.name, tool.category, tool.purpose, tool.platforms).any {
+                    it.contains(query.trim(), ignoreCase = true)
+                })
+        }
+    }
+    Column(modifier.fillMaxSize().padding(12.dp)) {
+        Text("مكتبة الأدوات المجانية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(ToolCatalog.tools.size.toString() + " أداة ومورد تعليمي. المجانية لا تعني أن كل الميزات أو المنصات متاحة.")
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("ابحث عن أداة أو وظيفة") })
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ToolCatalog.categories.forEach { item ->
+                FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item) })
+            }
+        }
+        Text("النتائج: " + filtered.size, style = MaterialTheme.typography.labelMedium)
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(filtered) { tool ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(tool.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(tool.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        Spacer(Modifier.height(5.dp))
+                        Text(tool.purpose)
+                        Spacer(Modifier.height(6.dp))
+                        Text("المنصات: " + tool.platforms, style = MaterialTheme.typography.bodySmall)
+                        Text("التثبيت / الوصول: " + tool.install, style = MaterialTheme.typography.bodySmall)
+                        Text("مثال: " + tool.example, style = MaterialTheme.typography.bodySmall)
+                        Text("ملاحظات وقيود: " + tool.notes, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { runCatching { uriHandler.openUri(tool.official) } }) { Text("فتح الموقع الرسمي") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Modifier = Modifier) {
+    var analyzed by remember { mutableStateOf(false) }
+    val result = remember(input, analyzed) { if (analyzed) ResultAnalyzer.analyze(input) else "" }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
+        Text("محلل مخرجات الطرفية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("الصق رسالة الخطأ أو ناتج الأداة. التحليل محلي داخل التطبيق ولا يرسل النص إلى خادم.")
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = input, onValueChange = { onInput(it); analyzed = false }, modifier = Modifier.fillMaxWidth(), minLines = 5, label = { Text("مخرجات الطرفية أو رسالة الخطأ") })
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = { analyzed = true }, enabled = input.isNotBlank()) { Text("حلّل النتيجة") }
+        if (analyzed) {
+            Spacer(Modifier.height(10.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Text(result, Modifier.padding(14.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("أمثلة للأخطاء التي يتعرف عليها المحلل", fontWeight = FontWeight.Bold)
+        listOf("bash: nmap: command not found", "curl: (7) Failed to connect: Connection refused", "ping: Temporary failure in name resolution", "Permission denied", "Network is unreachable", "Unable to locate package").forEach { sample ->
+            TextButton(onClick = { onInput(sample); analyzed = true }) { Text(sample) }
+        }
+        Text("التحليل مبني على أنماط معروفة، وليس تشخيصاً مؤكداً. احذف كلمات المرور ومفاتيح API والبيانات الخاصة قبل لصق السجلات.")
     }
 }
 
