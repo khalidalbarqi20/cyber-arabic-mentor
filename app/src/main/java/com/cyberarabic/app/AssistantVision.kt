@@ -32,7 +32,7 @@ internal object AssistantImageStore {
     private const val MAX_OUTPUT_BYTES = 1_500_000L
     private const val MAX_DIMENSION = 1600
 
-    suspend fun import(context: Context, uri: Uri): String {
+    suspend fun importImage(context: Context, uri: Uri): String {
         val coroutineContext = currentCoroutineContext()
         val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
         require(mime.startsWith("image/")) { "الملف المحدد ليس صورة." }
