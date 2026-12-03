@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 internal object SecurityLogAnalyzer {
     fun analyze(text: String): String? =
-        analyzeSuricataEve(text) ?: analyzeWindowsEvents(text) ?: analyzeLinuxAuthentication(text)
+        analyzeSuricataEve(text) ?: analyzeSysmon(text) ?: analyzeWindowsEvents(text) ?: analyzeLinuxAuditd(text) ?: analyzeLinuxAuthentication(text)
 
     private fun jsonObjects(text: String): List<JSONObject> {
         val trimmed = text.trim()
@@ -58,6 +58,102 @@ internal object SecurityLogAnalyzer {
             append("\nالتفسير: التنبيه يعني أن قاعدة كشف تطابقت مع حركة أو حدث؛ لا يثبت وحده نجاح اختراق أو إصابة الجهاز.")
             append("\nالخطوة التالية: تحقق من التوقيت والاتجاه والأصل والوجهة وسياق الأصل، ثم اربط التنبيه بسجلات أخرى قبل التصعيد.")
             append("\nتنبيه خصوصية: قد تحتوي السجلات على عناوين داخلية وأسماء أنظمة؛ احجبها قبل مشاركتها.")
+        }
+    }
+
+    private fun analyzeSysmon(text: String): String? {
+        val known = mapOf(
+            1 to "إنشاء عملية",
+            3 to "اتصال شبكة",
+            7 to "تحميل صورة/مكتبة",
+            8 to "إنشاء خيط بعيد",
+            10 to "الوصول إلى عملية",
+            11 to "إنشاء ملف",
+            22 to "استعلام DNS",
+            23 to "حذف ملف",
+            25 to "تلاعب بالعملية"
+        )
+        if (!text.contains("Sysmon", ignoreCase = true) && !text.contains("Microsoft-Windows-Sysmon", ignoreCase = true)) return null
+        val ids = Regex("""(?im)<EventID>\s*(\d{1,4})\s*</EventID>""").findAll(text)
+            .mapNotNull { it.groupValues[1].toIntOrNull() }
+            .toList()
+        val counts = ids.groupingBy { it }.eachCount()
+        fun values(field: String): List<String> {
+            val xmlPattern = Regex(
+                "(?is)<Data\\\\s+Name=[\\"']" + Regex.escape(field) + "[\\"']>(.*?)</Data>"
+            )
+            val linePattern = Regex(
+                "(?im)^\\\\s*" + Regex.escape(field) + "\\\\s*[:=]\\\\s*(.+)$"
+            )
+            return (xmlPattern.findAll(text).map { it.groupValues[1].trim() } +
+                linePattern.findAll(text).map { it.groupValues[1].trim() })
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(3)
+                .toList()
+        }
+        val image = values("Image")
+        val commandLine = values("CommandLine")
+        val parentImage = values("ParentImage")
+        val destinationIp = values("DestinationIp")
+        val destinationPort = values("DestinationPort")
+        val queryName = values("QueryName")
+        val targetFile = values("TargetFilename")
+        if (ids.isEmpty() && image.isEmpty() && commandLine.isEmpty()) return null
+        return buildString {
+            append("تحليل Windows Sysmon")
+            append("\nالأحداث المستخرجة: " + ids.size)
+            known.filter { (counts[it.key] ?: 0) > 0 }.forEach { (id, label) ->
+                append("\n• Event ID " + id + " — " + label + ": " + counts.getValue(id))
+            }
+            val other = counts.filterKeys { it !in known }
+            if (other.isNotEmpty()) append("\nأحداث Sysmon أخرى: " + other.entries.joinToString("، ") { it.key.toString() + " (" + it.value + ")" })
+            if (image.isNotEmpty()) append("\nImage: " + image.joinToString(" | "))
+            if (parentImage.isNotEmpty()) append("\nParentImage: " + parentImage.joinToString(" | "))
+            if (commandLine.isNotEmpty()) append("\nCommandLine: " + commandLine.joinToString(" | "))
+            if (destinationIp.isNotEmpty()) append("\nDestinationIp: " + destinationIp.joinToString(" | "))
+            if (destinationPort.isNotEmpty()) append("\nDestinationPort: " + destinationPort.joinToString(" | "))
+            if (queryName.isNotEmpty()) append("\nQueryName: " + queryName.joinToString(" | "))
+            if (targetFile.isNotEmpty()) append("\nTargetFilename: " + targetFile.joinToString(" | "))
+            if ((counts[8] ?: 0) + (counts[10] ?: 0) + (counts[25] ?: 0) > 0) {
+                append("\nأولوية مراجعة: أحداث التلاعب بالعملية أو الوصول إليها تستحق ربطها بالعملية المصدر والهدف والسياق.")
+            }
+            append("\nالتفسير: Sysmon يسجل نشاطاً نظامياً؛ إنشاء عملية أو اتصال شبكة أو تحميل مكتبة لا يعني وحده وجود سلوك خبيث.")
+            append("\nالخطوة التالية: اربط العملية الأم والابنة والمستخدم والتوقيع الرقمي والوجهة والتوقيت مع خط الأساس المعتاد.")
+            append("\nاحجب سطور CommandLine وأسماء الملفات وعناوين IP قبل مشاركة السجل.")
+        }
+    }
+
+    private fun analyzeLinuxAuditd(text: String): String? {
+        val relevant = text.lineSequence().filter {
+            Regex("""\btype=(USER_AUTH|USER_LOGIN|EXECVE|SYSCALL|USER_CMD|AVC)\b""").containsMatchIn(it)
+        }.toList()
+        if (relevant.isEmpty()) return null
+        val typeCounts = relevant.mapNotNull {
+            Regex("""\btype=(USER_AUTH|USER_LOGIN|EXECVE|SYSCALL|USER_CMD|AVC)\b""").find(it)?.groupValues?.get(1)
+        }.groupingBy { it }.eachCount()
+        val failed = relevant.count {
+            Regex("""\b(res=failed|success=no|res=no)\b""", RegexOption.IGNORE_CASE).containsMatchIn(it)
+        }
+        val successful = relevant.count {
+            Regex("""\b(res=success|success=yes)\b""", RegexOption.IGNORE_CASE).containsMatchIn(it)
+        }
+        val sourceAddresses = Regex("""\baddr=([0-9a-fA-F:.]+)""")
+            .findAll(relevant.joinToString("\n"))
+            .map { it.groupValues[1] }
+            .distinct()
+            .toList()
+        return buildString {
+            append("تحليل سجلات Linux auditd")
+            append("\nالسجلات ذات الصلة: " + relevant.size)
+            typeCounts.forEach { (type, count) -> append("\n• " + type + ": " + count) }
+            append("\nنتائج فشل/رفض ظاهرة: " + failed + " | نتائج نجاح ظاهرة: " + successful)
+            if (sourceAddresses.isNotEmpty()) append("\nعناوين addr الظاهرة: " + sourceAddresses.joinToString("، "))
+            if ((typeCounts["AVC"] ?: 0) > 0) append("\nملاحظة: سجلات AVC قد تشير إلى رفض SELinux؛ راجع سياق السياسة والمسار والعملية قبل تغيير أي إعداد.")
+            if ((typeCounts["EXECVE"] ?: 0) > 0) append("\nملاحظة: EXECVE يسجل معاملات تنفيذ؛ تحقق من المستخدم والعملية والأمر والسياق، ولا تنفذ الأوامر الواردة في السجل.")
+            append("\nالتفسير: سجل auditd يوثق أحداثاً ونتائج نظامية؛ الفشل أو الرفض لا يعني تلقائياً هجوماً.")
+            append("\nالخطوة التالية: اربط سجلات USER_AUTH وUSER_LOGIN وSYSCALL وEXECVE باستخدام الوقت ومعرّفات العملية والمستخدم.")
+            append("\nاحجب أسماء المستخدمين وعناوين IP وسطور الأوامر قبل مشاركة السجل.")
         }
     }
 
