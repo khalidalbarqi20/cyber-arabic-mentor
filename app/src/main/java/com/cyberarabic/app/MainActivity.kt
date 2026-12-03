@@ -130,7 +130,8 @@ fun CyberArabicApp(context: Context) {
                     status = status,
                     modifier = Modifier.padding(padding)
                 )
-                6 -> AssessmentHubScreen(context, Modifier.padding(padding))\n                7 -> AdaptiveReviewScreen(context, Modifier.padding(padding))
+                6 -> AssessmentHubScreen(context, Modifier.padding(padding))
+                7 -> AdaptiveReviewScreen(context, Modifier.padding(padding))
             }
         }
     }
