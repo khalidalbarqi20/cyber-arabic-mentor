@@ -26,7 +26,7 @@ internal object CommandSafetyAnalyzer {
                 when (op) {
                     "&&", "||" -> add("عامل ربط shell")
                     "|", "|&" -> add("عامل pipe")
-                    ";", "\\n" -> add("فاصل أوامر")
+                    ";", "\n" -> add("فاصل أوامر")
                     ">", ">>", ">|", ">&", "<", "<<", "<<<", "<&" -> add("إعادة توجيه إدخال/إخراج")
                     "&" -> add("عامل تشغيل بالخلفية")
                 }
@@ -35,7 +35,7 @@ internal object CommandSafetyAnalyzer {
         }.distinct()
         val executables = parsed.segments.mapNotNull { it.tokens.firstOrNull()?.substringAfterLast('/')?.lowercase() }
         val executable = executables.firstOrNull().orEmpty()
-        val downloadToShell = Regex("""(?is)(curl|wget)[^\\n]*\\|\\s*(sh|bash|zsh)""").containsMatchIn(input)
+        val downloadToShell = Regex("""(?is)(curl|wget)[^\n]*\|\s*(sh|bash|zsh)""").containsMatchIn(input)
         val eval = executables.contains("eval")
         val substitution = features.any { it.contains("توسعة") || it.contains("استبدال أوامر") || it.contains("Process substitution") }
         val hasRedirection = features.any { it.startsWith("إعادة توجيه") }
@@ -43,13 +43,13 @@ internal object CommandSafetyAnalyzer {
 
 
         if (downloadToShell || eval) return report(input, executable, CommandRisk.BLOCKED, "النص يحتوي نمط تنزيل وتمرير مباشر إلى shell أو eval؛ لا يمكن اعتباره آمناً للتسليم إلى Termux.", features)
-        val blockedExecutable = executables.firstOrNull { it in blockedCommands }\n        if (blockedExecutable != null) return report(input, blockedExecutable, CommandRisk.BLOCKED, "يتضمن الأمر أمراً قد يغيّر النظام أو يحذف بيانات أو يرفع الصلاحيات. الإصدار الحالي لا يسمح بتسليمه إلى Termux.", features)
+        val blockedExecutable = executables.firstOrNull { it in blockedCommands }
         if (substitution || hasChain || hasRedirection || "اقتباس غير مغلق" in features) {
             return report(input, executable, CommandRisk.REQUIRES_REVIEW, "يحتوي الأمر على توسعة أو ربط أو إعادة توجيه أو اقتباس غير مكتمل. التحليل الساكن لا يحسم أثر جميع الأجزاء؛ لا يُسمح بالتسليم المباشر.", features)
         }
         if (executable in readOnlyCommands) return report(input, executable, CommandRisk.READ_ONLY, "أمر استعلام محلي معروف بالقاموس. قد تكشف المخرجات معلومات عن الجهاز أو الملفات؛ راجع المسارات والبيانات قبل مشاركتها.", features, true)
         if (executable == "ip") {
-            val args = tokenize(input).drop(1)
+            val args = parsed.segments.firstOrNull()?.tokens?.drop(1).orEmpty()
             val readOnlyIpQuery = args.firstOrNull() in setOf("addr", "address", "route", "link", "neigh") && args.none { it in setOf("set", "add", "del", "delete", "flush") }
             return if (readOnlyIpQuery) report(input, executable, CommandRisk.NETWORK_DIAGNOSTIC, "استعلام عن حالة واجهة أو عنوان أو مسار. لا تستخدمه إلا على جهازك أو شبكة مصرح بها.", features, true)
             else report(input, executable, CommandRisk.REQUIRES_REVIEW, "أمر ip قد يغيّر إعدادات الشبكة؛ لا يُسمح بالتسليم المباشر.", features)
