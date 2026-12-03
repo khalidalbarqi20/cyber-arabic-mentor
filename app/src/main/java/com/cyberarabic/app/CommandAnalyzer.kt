@@ -9,7 +9,7 @@ internal object CommandAnalyzer {
         val sections = parsed.segments.mapIndexed { index, segment ->
             val previous = parsed.operators.getOrNull(index - 1)
             if (previous in setOf(">", ">>", ">|", ">&", "<", "<<", "<<<", "<&")) {
-                "وجهة/مدخل إعادة توجيه بعد العامل $previous: \${segment.tokens.joinToString(" ")}"
+                "وجهة/مدخل إعادة توجيه بعد العامل $previous: ${segment.tokens.joinToString(" ")}"
             } else {
                 analyze(segment, index + 1)
             }
@@ -66,9 +66,9 @@ internal object CommandAnalyzer {
         }
         val options = args.filter { it.startsWith("-") }
         val values = args.filterNot { it.startsWith("-") }
-        val details = options.map { option -> "• $option: \${optionHelp(cmd, option)}" }
+        val details = options.map { option -> "• $option: ${optionHelp(cmd, option)}" }
         return buildString {
-            append("الجزء $n\nالأمر: $cmd\nالنص: \${segment.raw}\n\nالوظيفة: $meaning")
+            append("الجزء $n\nالأمر: $cmd\nالنص: ${segment.raw}\n\nالوظيفة: $meaning")
             if (details.isNotEmpty()) append("\n\nالخيارات:\n" + details.joinToString("\n"))
             if (values.isNotEmpty()) append("\n\nالقيم/المعاملات: " + values.joinToString("، "))
         }
