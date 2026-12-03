@@ -1,6 +1,9 @@
 package com.cyberarabic.app
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.File
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -8,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +24,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -35,7 +41,7 @@ import java.net.URL
 private const val PREFS = "cyber_arabic_settings"
 private const val DEFAULT_ENDPOINT = "http://127.0.0.1:8080/v1/chat/completions"
 
-data class ChatLine(val fromUser: Boolean, val text: String)
+data class ChatLine(val fromUser: Boolean, val text: String, val imagePath: String? = null)
 
 class MainActivity : ComponentActivity() {
     private val incomingShare = mutableStateOf<Intent?>(null)
@@ -62,13 +68,39 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
     var tab by remember { mutableIntStateOf(0) }
     LaunchedEffect(incomingShare) { if (incomingShare != null) tab = 15 }
     var endpoint by remember { mutableStateOf(prefs.getString("endpoint", DEFAULT_ENDPOINT) ?: DEFAULT_ENDPOINT) }
+    var modelName by remember { mutableStateOf(prefs.getString("model_name", "local-model") ?: "local-model") }
     var input by remember { mutableStateOf("") }
+    var pendingImagePath by remember { mutableStateOf<String?>(null) }
     var draftCommand by remember { mutableStateOf("nmap -sV 127.0.0.1") }
     var diagnosticInput by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(ChatStore.load(context)) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
     val scope = rememberCoroutineScope()
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                status = "جارٍ تجهيز الصورة محلياً..."
+                val imported = withContext(Dispatchers.IO) {
+                    runCatching { AssistantImageStore.import(context, uri) }
+                }
+                imported.onSuccess { newPath ->
+                    AssistantImageStore.delete(context, pendingImagePath)
+                    pendingImagePath = newPath
+                    status = "تم تجهيز الصورة. لن تُرسل إلى الخادم إلا عند الضغط على إرسال."
+                }.onFailure { error ->
+                    status = "تعذر تجهيز الصورة: ${error.message ?: error.javaClass.simpleName}"
+                }
+                busy = false
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            AssistantImageStore.cleanupUnused(context, messages.mapNotNull { it.imagePath }.toSet())
+        }
+    }
     val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات", "المراجعة", "التقدم", "التدريب", "الثغرات", "الحيل", "الألغاز", "المختبرات", "المسارات", "مصادر التعلم", "المشاريع الختامية", "الشبكات المتقدمة", "Windows وAD", "SOC وSIEM", "الأدلة الجنائية", "إدارة الثغرات", "أمن Android", "مخطط الدراسة", "أمن السحابة")
 
     MaterialTheme(colorScheme = darkColorScheme()) {
