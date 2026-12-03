@@ -36,7 +36,7 @@ class SecurityLogAnalyzerTest {
         assertTrue(result.contains("المقبولة: 1"))
         assertTrue(result.contains("أسطر sudo: 1"))
         assertTrue(result.contains("198.51.100.7"))
-        assertTrue(result.contains("لا يثبت نجاح دخول"))
+        assertTrue(result.contains("اربط التوقيت والحساب والمصدر"))
     }
 
     @Test fun suricataEveAlertsAreGroupedBySeverityAndSignature() {
