@@ -22,7 +22,7 @@ class AdvancedAcademyTest {
         assertTrue(items.size >= 8)
         assertEquals(items.size, items.map { it.id }.toSet().size)
         items.forEach {
-            assertTrue(it.workflow.split("\\n").size >= 4)
+            assertTrue(it.workflow.lines().size >= 4)
             assertTrue(it.insight.isNotBlank())
             assertTrue(it.pitfall.isNotBlank())
         }
@@ -36,7 +36,7 @@ class AdvancedAcademyTest {
             assertTrue(it.choices.size >= 4)
             assertTrue(it.correctIndex in it.choices.indices)
             assertTrue(it.hints.size >= 3)
-            assertTrue(it.walkthrough.split("\\n").size >= 4)
+            assertTrue(it.walkthrough.lines().size >= 4)
             assertTrue(it.defensiveLesson.isNotBlank())
             assertTrue(it.simulatedEvidence.contains("محاكاة"))
         }
