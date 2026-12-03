@@ -69,18 +69,21 @@ fun CyberArabicApp(context: Context) {
             },
             bottomBar = {
                 NavigationBar {
-                    tabs.forEachIndexed { i, title ->
-                        NavigationBarItem(
-                            selected = tab == i,
-                            onClick = { tab = i },
-                            icon = {
-                                Icon(
-                                    listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment, Icons.Default.Refresh)[i],
-                                    contentDescription = null
-                                )
-                            },
-                            label = { Text(title) }
-                        )
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        tabs.forEachIndexed { i, title ->
+                            NavigationBarItem(
+                                modifier = Modifier.width(88.dp),
+                                selected = tab == i,
+                                onClick = { tab = i },
+                                icon = {
+                                    Icon(
+                                        listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment, Icons.Default.Refresh)[i],
+                                        contentDescription = null
+                                    )
+                                },
+                                label = { Text(title, maxLines = 1) }
+                            )
+                        }
                     }
                 }
             }
