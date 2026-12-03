@@ -163,7 +163,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                                 val completedConversation = conversation + ChatLine(false, result)
                                 messages = completedConversation
                                 ChatStore.save(context, completedConversation)
-                                status = if (result.startsWith("تعذر الاتصال")) "الخادم غير متصل أو لا يدعم صيغة الطلب" else "اكتمل الرد"
+                                status = if (result.startsWith("تعذر") || result.startsWith("الخادم رفض")) "تعذر الرد؛ راجع تفاصيل الرسالة" else "اكتمل الرد"
                                 busy = false
                             }
                         }
