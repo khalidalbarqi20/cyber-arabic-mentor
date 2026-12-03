@@ -76,11 +76,11 @@ internal data class TermuxExecutionResult(
 }
 
 internal object TermuxResultParser {
-    private const val STDOUT = "com.termux.app.EXTRA_PLUGIN_RESULT_BUNDLE_STDOUT"
-    private const val STDERR = "com.termux.app.EXTRA_PLUGIN_RESULT_BUNDLE_STDERR"
-    private const val EXIT_CODE = "com.termux.app.EXTRA_PLUGIN_RESULT_BUNDLE_EXIT_CODE"
-    private const val ERROR = "com.termux.app.EXTRA_PLUGIN_RESULT_BUNDLE_ERR"
-    private const val ERROR_MESSAGE = "com.termux.app.EXTRA_PLUGIN_RESULT_BUNDLE_ERRMSG"
+    private const val STDOUT = "stdout"
+    private const val STDERR = "stderr"
+    private const val EXIT_CODE = "exitCode"
+    private const val ERROR = "err"
+    private const val ERROR_MESSAGE = "errmsg"
 
     fun parse(bundle: Bundle?): TermuxExecutionResult {
         if (bundle == null) return TermuxExecutionResult("", "", null, null, "لم تصل حزمة نتيجة من Termux.")
@@ -133,7 +133,7 @@ internal object TermuxCommandLauncher {
 class TermuxResultService : IntentService("CyberArabicTermuxResultService") {
     override fun onHandleIntent(intent: Intent?) {
         if (intent == null) return
-        val resultBundle = intent.getBundleExtra("com.termux.app.EXTRA_PLUGIN_RESULT_BUNDLE")
+        val resultBundle = intent.getBundleExtra("result")
         val result = TermuxResultParser.parse(resultBundle)
         getSharedPreferences("cyber_arabic_settings", Context.MODE_PRIVATE).edit()
             .putString("termux_last_result", result.toDisplayText())
