@@ -37,7 +37,7 @@ internal object CommandSafetyAnalyzer {
         val executable = executables.firstOrNull().orEmpty()
         val downloadToShell = Regex("""(?is)(curl|wget)[^\n]*\|\s*(sh|bash|zsh)""").containsMatchIn(input)
         val eval = executables.contains("eval")
-        val substitution = features.any { it.contains("توسعة") || it.contains("استبدال أوامر") || it.contains("Process substitution") }
+        val unsupportedShellSyntax = parsed.warnings.isNotEmpty()
         val hasRedirection = features.any { it.startsWith("إعادة توجيه") }
         val hasChain = features.any { it.startsWith("عامل") || it.startsWith("فاصل") }
 
@@ -45,7 +45,7 @@ internal object CommandSafetyAnalyzer {
         if (downloadToShell || eval) return report(input, executable, CommandRisk.BLOCKED, "النص يحتوي نمط تنزيل وتمرير مباشر إلى shell أو eval؛ لا يمكن اعتباره آمناً للتسليم إلى Termux.", features)
         val blockedExecutable = executables.firstOrNull { it in blockedCommands }
         if (blockedExecutable != null) return report(input, blockedExecutable, CommandRisk.BLOCKED, "يتضمن الأمر أمراً قد يغيّر النظام أو يحذف بيانات أو يرفع الصلاحيات. لا يُسمح بتسليمه إلى Termux.", features)
-        if (substitution || hasChain || hasRedirection || "اقتباس غير مغلق" in features) {
+        if (unsupportedShellSyntax || hasChain || hasRedirection) {
             return report(input, executable, CommandRisk.REQUIRES_REVIEW, "يحتوي الأمر على توسعة أو ربط أو إعادة توجيه أو اقتباس غير مكتمل. التحليل الساكن لا يحسم أثر جميع الأجزاء؛ لا يُسمح بالتسليم المباشر.", features)
         }
         if (executable in readOnlyCommands) return report(input, executable, CommandRisk.READ_ONLY, "أمر استعلام محلي معروف بالقاموس. قد تكشف المخرجات معلومات عن الجهاز أو الملفات؛ راجع المسارات والبيانات قبل مشاركتها.", features, true)
