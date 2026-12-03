@@ -44,7 +44,7 @@ class ShellCommandParserTest {
     }
 
     @Test fun variableAndGlobExpansionAreExplicitlyFlagged() {
-        val variable = ShellCommandParser.parse("ls \"$HOME\"")
+        val variable = ShellCommandParser.parse("ls \"\$HOME\"")
         assertTrue(variable.warnings.any { it.contains("توسعة متغيرات") })
         val glob = ShellCommandParser.parse("ls *.log")
         assertTrue(glob.warnings.any { it.contains("glob") })
