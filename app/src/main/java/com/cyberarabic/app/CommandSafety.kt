@@ -39,7 +39,8 @@ internal object CommandSafetyAnalyzer {
             val readOnlyIpQuery = args.firstOrNull() in setOf("addr", "address", "route", "link", "neigh") && args.none { it in setOf("set", "add", "del", "delete", "flush") }
             return if (readOnlyIpQuery) report(input, executable, CommandRisk.NETWORK_DIAGNOSTIC, "استعلام عن حالة واجهة أو عنوان أو مسار. لا تستخدمه إلا على جهازك أو شبكة مصرح بها.", features, true)
             else report(input, executable, CommandRisk.REQUIRES_REVIEW, "أمر ip قد يغيّر إعدادات الشبكة؛ لا يُسمح بالتسليم المباشر.", features)
-        }\n        if (executable in networkDiagnostics) return report(input, executable, CommandRisk.NETWORK_DIAGNOSTIC, "أمر تشخيص شبكي قد يرسل حركة أو يستعلم عن وجهة؛ استخدمه فقط على شبكتك أو ضمن تصريح واضح.", features, true)
+        }
+        if (executable in networkDiagnostics) return report(input, executable, CommandRisk.NETWORK_DIAGNOSTIC, "أمر تشخيص شبكي قد يرسل حركة أو يستعلم عن وجهة؛ استخدمه فقط على شبكتك أو ضمن تصريح واضح.", features, true)
         if (executable in reviewCommands) return report(input, executable, CommandRisk.REQUIRES_REVIEW, "قد يتصل الأمر بالشبكة أو يغيّر ملفات أو يثبت برامج أو ينفذ سكربتات. راجع المعاملات والوجهة والمصدر يدوياً.", features)
         return report(input, executable, CommandRisk.REQUIRES_REVIEW, "الأمر غير موجود في قائمة السماح المحدودة. لا يمكن استنتاج أثره بأمان من اسمه وحده.", features)
     }
