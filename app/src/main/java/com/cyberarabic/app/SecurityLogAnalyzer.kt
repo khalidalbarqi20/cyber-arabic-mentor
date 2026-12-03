@@ -79,12 +79,8 @@ internal object SecurityLogAnalyzer {
             .toList()
         val counts = ids.groupingBy { it }.eachCount()
         fun values(field: String): List<String> {
-            val xmlPattern = Regex(
-                val xmlPattern = Regex("""(?is)<Data\s+Name\s*=\s*["]""" + Regex.escape(field) + """["]>(.*?)</Data>""")
-            )
-            val linePattern = Regex(
-                val linePattern = Regex("""(?im)^\s*""" + Regex.escape(field) + """\s*[:=]\s*(.+)$""")
-            )
+            val xmlPattern = Regex("""(?is)<Data\s+Name\s*=\s*["]""" + Regex.escape(field) + """["]>(.*?)</Data>""")
+            val linePattern = Regex("""(?im)^\s*""" + Regex.escape(field) + """\s*[:=]\s*(.+)$""")
             return (xmlPattern.findAll(text).map { it.groupValues[1].trim() } +
                 linePattern.findAll(text).map { it.groupValues[1].trim() })
                 .filter { it.isNotBlank() }
