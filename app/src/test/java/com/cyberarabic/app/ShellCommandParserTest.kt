@@ -18,7 +18,7 @@ class ShellCommandParserTest {
     }
 
     @Test fun escapedOperatorIsTreatedAsArgumentText() {
-        val parsed = ShellCommandParser.parse("printf hello\\\\\\|world")
+        val parsed = ShellCommandParser.parse("printf hello\\|world")
         assertEquals(1, parsed.segments.size)
         assertTrue(parsed.operators.isEmpty())
         assertTrue(parsed.segments.single().tokens.last().contains("|"))
@@ -49,9 +49,9 @@ class ShellCommandParserTest {
     }
 
     @Test fun commentsAreIgnoredUntilNewline() {
-        val parsed = ShellCommandParser.parse("ls # ignore && rm -rf /\\nwhoami")
+        val parsed = ShellCommandParser.parse("ls # ignore && rm -rf /\nwhoami")
         assertEquals(listOf("ls", "whoami"), parsed.segments.map { it.tokens.first() })
-        assertTrue(parsed.operators.contains("\\n"))
+        assertTrue(parsed.operators.contains("\n"))
     }
 
     @Test fun shellAnalyzerExplainsQuotedArgumentsWithoutBreakingThem() {
