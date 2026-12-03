@@ -1,6 +1,8 @@
 package com.cyberarabic.app
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +12,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal data class CapstoneTask(
     val id: String,
@@ -137,9 +142,34 @@ fun CapstoneProjectsScreen(context: Context, modifier: Modifier = Modifier) {
     var selectedAnswer by remember { mutableIntStateOf(-1) }
     var submitted by remember { mutableStateOf(false) }
     var showHint by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    var exportMessage by remember { mutableStateOf("") }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val markdown = CapstonePortfolioStore.exportMarkdown(context)
+                        context.contentResolver.openOutputStream(uri)?.use { output ->
+                            output.write(markdown.toByteArray(Charsets.UTF_8))
+                            output.flush()
+                        } ?: error("تعذر فتح ملف التصدير")
+                    }
+                }
+                exportMessage = if (result.isSuccess) "تم تصدير ملف الإنجاز." else "تعذر التصدير: ${result.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
+            }
+        }
+    }
 
     val project = CapstoneCatalog.projects.firstOrNull { it.id == selectedProjectId } ?: CapstoneCatalog.projects.first()
     val task = project.tasks[taskIndex]
+    val savedPortfolio = remember(task.id) { CapstonePortfolioStore.load(context, task.id) }
+    var portfolioResponse by remember(task.id) { mutableStateOf(savedPortfolio.response) }
+    var portfolioCriteria by remember(task.id) { mutableStateOf(savedPortfolio.checkedCriteria) }
+    var portfolioSaved by remember(task.id) { mutableStateOf(savedPortfolio.updatedAtMillis > 0L) }
+    val portfolioReady = CapstonePortfolioRules.isReadyForReview(
+        CapstonePortfolioEntry(task.id, portfolioResponse, portfolioCriteria, savedPortfolio.updatedAtMillis)
+    )
     val totalTasks = CapstoneCatalog.projects.sumOf { it.tasks.size }
     val completedCount = completed.size.coerceAtMost(totalTasks)
     val progress = completedCount.toFloat() / totalTasks.toFloat()
@@ -154,6 +184,11 @@ fun CapstoneProjectsScreen(context: Context, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
         Text("المشاريع الختامية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("اختبارات تطبيقية محاكية تقيس قدرتك على التحليل واتخاذ القرار وكتابة مخرجات مهنية. لا تنفذ فحوصاً على أهداف حقيقية.")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { exportLauncher.launch("CyberArabic-Capstone-Portfolio.md") }) { Text("تصدير ملف الإنجاز") }
+            Text("مخرجاتك محفوظة محلياً", style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterVertically))
+        }
+        if (exportMessage.isNotBlank()) Text(exportMessage, color = MaterialTheme.colorScheme.secondary)
         Spacer(Modifier.height(10.dp))
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
@@ -245,6 +280,40 @@ fun CapstoneProjectsScreen(context: Context, modifier: Modifier = Modifier) {
                     Text("التفسير: ${task.explanation}")
                     if (correct) {
                         Text("المخرج المطلوب: ${task.deliverable}")
+                        Spacer(Modifier.height(8.dp))
+                        Text("ملف إنجاز المهمة", fontWeight = FontWeight.Bold)
+                        Text("اكتب مخرجك الفعلي، مثل ملخص تحليل أو خطة معالجة أو سجل أدلة. هذه المساحة لا تُقيّم آلياً.")
+                        OutlinedTextField(
+                            value = portfolioResponse,
+                            onValueChange = { portfolioResponse = it.take(12000); portfolioSaved = false },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 4,
+                            maxLines = 8,
+                            label = { Text("مخرجك أو ملاحظاتك") }
+                        )
+                        Text("مراجعة ذاتية للمخرج", fontWeight = FontWeight.Bold)
+                        CapstonePortfolioRules.criteria.forEach { criterion ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = criterion in portfolioCriteria,
+                                    onCheckedChange = { checked ->
+                                        portfolioCriteria = if (checked) portfolioCriteria + criterion else portfolioCriteria - criterion
+                                        portfolioSaved = false
+                                    }
+                                )
+                                Text(criterion)
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                CapstonePortfolioStore.save(context, task.id, portfolioResponse, portfolioCriteria)
+                                portfolioSaved = true
+                            },
+                            enabled = portfolioResponse.trim().isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("حفظ مخرج المهمة") }
+                        if (portfolioSaved) Text("تم حفظ المخرج محلياً.", color = MaterialTheme.colorScheme.primary)
+                        if (portfolioReady) Text("اكتملت عناصر المراجعة الذاتية الأربعة.", color = MaterialTheme.colorScheme.primary)
                         if (projectCompleted) Text("اكتمل المشروع. راجع مخرجاتك وتأكد من إمكانية شرح قراراتك.")
                     } else {
                         OutlinedButton(onClick = { submitted = false; selectedAnswer = -1; showHint = false }) { Text("أعد المحاولة") }
@@ -271,6 +340,6 @@ fun CapstoneProjectsScreen(context: Context, modifier: Modifier = Modifier) {
             selectedAnswer = -1
             submitted = false
             showHint = false
-        }) { Text("إعادة ضبط تقدم المشاريع") }
+        }) { Text("إعادة ضبط نتائج الاختبارات (لا يحذف ملف الإنجاز)") }
     }
 }
