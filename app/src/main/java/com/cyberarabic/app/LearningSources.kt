@@ -133,6 +133,8 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
     var editCategory by remember { mutableStateOf("") }
     var editContent by remember { mutableStateOf("") }
     var editError by remember { mutableStateOf("") }
+    var linkingSource by remember { mutableStateOf<LearningSource?>(null) }
+    var targetSearch by remember { mutableStateOf("") }
 
     fun addSource(source: LearningSource) {
         sources.add(0, source)
@@ -324,6 +326,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                                 }) {
                                     Icon(if (item.isFavorite) Icons.Default.Star else Icons.Default.StarBorder, contentDescription = "تبديل المفضلة")
                                 }
+                                TextButton(onClick = { linkingSource = item; targetSearch = "" }) { Icon(Icons.Default.Link, contentDescription = null); Text("ربط") }
                                 TextButton(onClick = {
                                     editingSource = item
                                     editTitle = item.title
@@ -358,6 +361,30 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
             }
         }
         Text("خصوصية: تُحفظ النصوص والروابط وبيانات المرفقات محلياً على الجهاز فقط. لا توجد مزامنة سحابية أو رفع إلى خادم.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+    }
+    linkingSource?.let { current ->
+        val targets = LearningSourceLinksStore.targets().filter { it.label.contains(targetSearch, ignoreCase = true) }
+        AlertDialog(
+            onDismissRequest = { linkingSource = null },
+            title = { Text("ربط المصدر بمحتوى تعليمي") },
+            text = {
+                Column {
+                    Text("اختر درساً أو خطوة مختبر أو مساراً لعرض هذا المصدر داخله.")
+                    OutlinedTextField(value = targetSearch, onValueChange = { targetSearch = it }, label = { Text("ابحث عن درس أو مختبر أو مسار") }, singleLine = true)
+                    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                        targets.forEach { target ->
+                            TextButton(onClick = {
+                                LearningSourceLinksStore.add(context, target.key, current.id)
+                                message = "تم ربط المصدر بـ ${target.label}"
+                                linkingSource = null
+                            }, modifier = Modifier.fillMaxWidth()) { Text(target.label, modifier = Modifier.fillMaxWidth()) }
+                        }
+                        if (targets.isEmpty()) Text("لا توجد نتائج مطابقة.")
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { linkingSource = null }) { Text("إغلاق") } }
+        )
     }
     editingSource?.let { current ->
         AlertDialog(
