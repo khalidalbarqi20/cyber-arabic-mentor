@@ -11,6 +11,7 @@ internal object LearningMediaFiles {
     private const val AUTHORITY = "com.cyberarabic.app.files"
     private const val MAX_IMAGE_BYTES = 25L * 1024 * 1024
     private const val MAX_VIDEO_BYTES = 250L * 1024 * 1024
+    private const val MAX_TOTAL_BYTES = 500L * 1024 * 1024
 
     fun isManaged(uriString: String): Boolean =
         runCatching { Uri.parse(uriString).authority == AUTHORITY }.getOrDefault(false)
@@ -22,6 +23,8 @@ internal object LearningMediaFiles {
         val extension = mimeType.substringAfter('/').substringBefore(';').lowercase()
             .filter { it.isLetterOrDigit() }.take(8).ifBlank { if (isImage) "img" else "vid" }
         val directory = File(context.filesDir, "learning-media").apply { if (!exists()) check(mkdirs()) }
+        val existingBytes = directory.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        require(existingBytes < MAX_TOTAL_BYTES) { "وصلت مكتبة الوسائط إلى حد 500 ميجابايت؛ احذف مرفقات غير مستخدمة أولاً" }
         val destination = File(directory, "${UUID.randomUUID()}.$extension")
         try {
             val input = context.contentResolver.openInputStream(source) ?: error("تعذر قراءة الملف المحدد")
@@ -34,6 +37,7 @@ internal object LearningMediaFiles {
                         if (count < 0) break
                         total += count
                         require(total <= limit) { if (isImage) "حجم الصورة يتجاوز 25 ميجابايت" else "حجم الفيديو يتجاوز 250 ميجابايت" }
+                        require(existingBytes + total <= MAX_TOTAL_BYTES) { "إجمالي مساحة المرفقات سيتجاوز 500 ميجابايت" }
                         output.write(buffer, 0, count)
                     }
                     output.fd.sync()
