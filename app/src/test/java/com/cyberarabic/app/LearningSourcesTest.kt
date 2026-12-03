@@ -26,6 +26,7 @@ class LearningSourcesTest {
     @Test fun validatesAttachmentUris() {
         assertNull(LearningSourceRules.validate(LearningSourceType.IMAGE, "صورة", "", "content://media/item/1"))
         assertNull(LearningSourceRules.validate(LearningSourceType.VIDEO, "فيديو", "", "content://media/item/2"))
+        assertNull(LearningSourceRules.validate(LearningSourceType.IMAGE, "صورة داخلية", "", "content://com.cyberarabic.app.files/learning-media/photo.jpg"))
         assertNotNull(LearningSourceRules.validate(LearningSourceType.IMAGE, "صورة", "", "file:///tmp/a.png"))
     }
 
