@@ -1,0 +1,291 @@
+package com.cyberarabic.app
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URI
+import java.util.UUID
+
+internal enum class LearningSourceType { TEXT, LINK, IMAGE, VIDEO }
+
+internal data class LearningSource(
+    val id: String,
+    val type: LearningSourceType,
+    val title: String,
+    val content: String = "",
+    val category: String = "",
+    val uri: String = "",
+    val mimeType: String = "",
+    val addedAt: Long = System.currentTimeMillis()
+)
+
+internal object LearningSourceRules {
+    fun validate(type: LearningSourceType, title: String, content: String, uri: String = ""): String? {
+        if (title.trim().isEmpty()) return "اكتب عنواناً للمصدر"
+        if (title.trim().length > 120) return "العنوان طويل؛ الحد 120 حرفاً"
+        return when (type) {
+            LearningSourceType.TEXT -> when {
+                content.trim().isEmpty() -> "اكتب النص أو الملاحظات أولاً"
+                content.length > 20000 -> "النص طويل؛ الحد 20 ألف حرف"
+                else -> null
+            }
+            LearningSourceType.LINK -> if (isValidWebLink(content.trim())) null else "أدخل رابطاً صحيحاً يبدأ بـ http أو https"
+            LearningSourceType.IMAGE, LearningSourceType.VIDEO ->
+                if (uri.startsWith("content://")) null else "ملف الوسائط غير صالح"
+        }
+    }
+
+    fun isValidWebLink(value: String): Boolean = try {
+        val parsed = URI(value)
+        (parsed.scheme.equals("https", true) || parsed.scheme.equals("http", true)) &&
+            !parsed.host.isNullOrBlank() && value.length <= 2048
+    } catch (_: Exception) { false }
+}
+
+internal object LearningSourcesStore {
+    private const val PREFS = "cyber_arabic_learning_sources"
+    private const val KEY = "items"
+
+    fun load(context: Context): List<LearningSource> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
+        return try {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val type = runCatching { LearningSourceType.valueOf(item.optString("type")) }.getOrNull()
+                    ?: return@mapNotNull null
+                LearningSource(
+                    id = item.optString("id"),
+                    type = type,
+                    title = item.optString("title"),
+                    content = item.optString("content"),
+                    category = item.optString("category"),
+                    uri = item.optString("uri"),
+                    mimeType = item.optString("mimeType"),
+                    addedAt = item.optLong("addedAt")
+                )
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    fun save(context: Context, sources: List<LearningSource>) {
+        val array = JSONArray()
+        sources.forEach { source ->
+            array.put(JSONObject().apply {
+                put("id", source.id)
+                put("type", source.type.name)
+                put("title", source.title)
+                put("content", source.content)
+                put("category", source.category)
+                put("uri", source.uri)
+                put("mimeType", source.mimeType)
+                put("addedAt", source.addedAt)
+            })
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, array.toString()).apply()
+    }
+
+    fun displayName(context: Context, uri: Uri): String {
+        return try {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: uri.lastPathSegment ?: "ملف مرفق"
+        } catch (_: Exception) { uri.lastPathSegment ?: "ملف مرفق" }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
+    val sources = remember { mutableStateListOf<LearningSource>().apply { addAll(LearningSourcesStore.load(context)) } }
+    var selectedType by remember { mutableStateOf(LearningSourceType.TEXT) }
+    var title by remember { mutableStateOf("") }
+    var content by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("الكل") }
+
+    fun addSource(source: LearningSource) {
+        sources.add(0, source)
+        LearningSourcesStore.save(context, sources.toList())
+        title = ""
+        content = ""
+        category = ""
+        message = "تمت إضافة المصدر وحفظه على هذا الجهاز"
+    }
+
+    fun addPickedFile(uri: Uri?, type: LearningSourceType) {
+        if (uri == null) return
+        val name = LearningSourcesStore.displayName(context, uri)
+        val mime = context.contentResolver.getType(uri).orEmpty()
+        val validMime = if (type == LearningSourceType.IMAGE) mime.startsWith("image/") else mime.startsWith("video/")
+        if (!validMime) {
+            message = "نوع الملف لا يطابق الخيار المحدد"
+            return
+        }
+        var persisted = true
+        try {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: Exception) { persisted = false }
+        val item = LearningSource(
+            id = UUID.randomUUID().toString(),
+            type = type,
+            title = (title.trim().ifBlank { name }).take(120),
+            category = category.trim().take(60),
+            uri = uri.toString(),
+            mimeType = mime
+        )
+        addSource(item)
+        if (!persisted) message = "أضيف الملف، لكن مزود الملفات لم يسمح بحفظ الإذن الدائم؛ قد تحتاج لإضافته مجدداً لاحقاً"
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        addPickedFile(it, LearningSourceType.IMAGE)
+    }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        addPickedFile(it, LearningSourceType.VIDEO)
+    }
+
+    val filtered = sources.filter { source ->
+        val matchesSearch = search.isBlank() ||
+            source.title.contains(search, true) ||
+            source.content.contains(search, true) ||
+            source.category.contains(search, true)
+        val typeLabel = when (source.type) {
+            LearningSourceType.TEXT -> "نصوص"
+            LearningSourceType.LINK -> "روابط"
+            LearningSourceType.IMAGE -> "صور"
+            LearningSourceType.VIDEO -> "فيديوهات"
+        }
+        matchesSearch && (filter == "الكل" || filter == typeLabel)
+    }
+
+    Column(modifier.fillMaxSize().padding(14.dp)) {
+        Text("مصادر التعلم", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("مكتبتك الشخصية لحفظ الملاحظات والروابط والصور والفيديوهات والعودة إليها أثناء التعلم.")
+        Spacer(Modifier.height(10.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text("إضافة مصدر جديد", fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = selectedType == LearningSourceType.TEXT, onClick = { selectedType = LearningSourceType.TEXT }, label = { Text("نص") })
+                    FilterChip(selected = selectedType == LearningSourceType.LINK, onClick = { selectedType = LearningSourceType.LINK }, label = { Text("رابط") })
+                    FilterChip(selected = selectedType == LearningSourceType.IMAGE, onClick = { selectedType = LearningSourceType.IMAGE }, label = { Text("صورة") })
+                    FilterChip(selected = selectedType == LearningSourceType.VIDEO, onClick = { selectedType = LearningSourceType.VIDEO }, label = { Text("فيديو") })
+                }
+                OutlinedTextField(value = title, onValueChange = { title = it.take(140) }, label = { Text("عنوان المصدر") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = category, onValueChange = { category = it.take(60) }, label = { Text("تصنيف اختياري: شبكات، ويب، تشفير...") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                when (selectedType) {
+                    LearningSourceType.TEXT -> {
+                        OutlinedTextField(value = content, onValueChange = { content = it.take(20000) }, label = { Text("النص أو الملاحظات") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 7)
+                        Button(onClick = {
+                            val error = LearningSourceRules.validate(selectedType, title, content)
+                            if (error != null) message = error else addSource(LearningSource(UUID.randomUUID().toString(), selectedType, title.trim(), content.trim(), category.trim().take(60)))
+                        }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Save, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("حفظ النص") }
+                    }
+                    LearningSourceType.LINK -> {
+                        OutlinedTextField(value = content, onValueChange = { content = it.take(2048) }, label = { Text("الرابط يبدأ بـ https://") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        Button(onClick = {
+                            val error = LearningSourceRules.validate(selectedType, title, content)
+                            if (error != null) message = error else addSource(LearningSource(UUID.randomUUID().toString(), selectedType, title.trim(), content.trim(), category.trim().take(60)))
+                        }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.AddLink, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("حفظ الرابط") }
+                    }
+                    LearningSourceType.IMAGE -> {
+                        Text("اختر صورة من ملفات جهازك. لا يطلب التطبيق صلاحية الوصول الشامل للصور.")
+                        Button(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Image, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("اختيار صورة") }
+                    }
+                    LearningSourceType.VIDEO -> {
+                        Text("اختر فيديو من ملفات جهازك. يحتفظ التطبيق بمرجع الملف ولا ينسخ الفيديو إلى مساحة التطبيق.")
+                        Button(onClick = { videoPicker.launch(arrayOf("video/*")) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.VideoLibrary, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("اختيار فيديو") }
+                    }
+                }
+                if (message.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(message, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("ابحث في مكتبتك") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("الكل", "نصوص", "روابط", "صور", "فيديوهات").forEach { value ->
+                FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(value) })
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("المحفوظات", fontWeight = FontWeight.Bold)
+            Text(filtered.size.toString() + " من " + sources.size.toString(), style = MaterialTheme.typography.labelMedium)
+        }
+        if (filtered.isEmpty()) {
+            Text(if (sources.isEmpty()) "لم تضف أي مصدر بعد. ابدأ بملاحظاتك أو رابط أو ملف." else "لا توجد نتائج مطابقة.")
+        } else {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(filtered, key = { it.id }) { item ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(item.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text(when (item.type) {
+                                    LearningSourceType.TEXT -> "نص"
+                                    LearningSourceType.LINK -> "رابط"
+                                    LearningSourceType.IMAGE -> "صورة"
+                                    LearningSourceType.VIDEO -> "فيديو"
+                                }, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (item.category.isNotBlank()) Text("التصنيف: " + item.category, style = MaterialTheme.typography.labelSmall)
+                            when (item.type) {
+                                LearningSourceType.TEXT -> Text(item.content, maxLines = 5)
+                                LearningSourceType.LINK -> Text(item.content, color = MaterialTheme.colorScheme.tertiary, maxLines = 2)
+                                LearningSourceType.IMAGE, LearningSourceType.VIDEO -> Text(item.mimeType.ifBlank { "ملف مرفق" }, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                if (item.type != LearningSourceType.TEXT) {
+                                    TextButton(onClick = {
+                                        try {
+                                            val target = if (item.type == LearningSourceType.LINK) Uri.parse(item.content) else Uri.parse(item.uri)
+                                            val intent = Intent(Intent.ACTION_VIEW, target).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            if (item.type == LearningSourceType.IMAGE || item.type == LearningSourceType.VIDEO) intent.setDataAndType(target, item.mimeType)
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {
+                                            Toast.makeText(context, "تعذر فتح المصدر؛ قد يكون الملف الأصلي نُقل أو حُذف أو لا يوجد تطبيق مناسب", Toast.LENGTH_LONG).show()
+                                        }
+                                    }) { Icon(Icons.Default.OpenInNew, contentDescription = null); Text(if (item.type == LearningSourceType.LINK) "فتح الرابط" else "فتح الملف") }
+                                }
+                                TextButton(onClick = {
+                                    sources.removeAll { it.id == item.id }
+                                    LearningSourcesStore.save(context, sources.toList())
+                                    if (item.uri.isNotBlank()) {
+                                        runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(item.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                    }
+                                    message = "تم حذف المصدر من مكتبتك"
+                                }) { Icon(Icons.Default.DeleteOutline, contentDescription = null); Text("حذف") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Text("خصوصية: تُحفظ النصوص والروابط وبيانات المرفقات محلياً على الجهاز فقط. لا توجد مزامنة سحابية أو رفع إلى خادم.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+    }
+}
