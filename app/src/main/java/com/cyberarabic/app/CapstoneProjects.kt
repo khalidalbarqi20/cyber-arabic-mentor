@@ -284,6 +284,7 @@ fun CapstoneProjectsScreen(context: Context, modifier: Modifier = Modifier) {
                         Spacer(Modifier.height(8.dp))
                         Text("ملف إنجاز المهمة", fontWeight = FontWeight.Bold)
                         Text("اكتب مخرجك الفعلي، مثل ملخص تحليل أو خطة معالجة أو سجل أدلة. هذه المساحة لا تُقيّم آلياً.")
+                        Text("تنبيه خصوصية: لا تكتب كلمات مرور أو مفاتيح أو بيانات حقيقية حساسة. التخزين داخل مساحة التطبيق الخاصة محلياً، لكنه ليس خزنة مشفرة مستقلة؛ وملف Markdown المُصدّر نص عادي.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         OutlinedTextField(
                             value = portfolioResponse,
                             onValueChange = { portfolioResponse = it.take(12000); portfolioSaved = false },
