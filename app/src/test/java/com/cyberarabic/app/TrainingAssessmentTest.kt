@@ -45,6 +45,27 @@ class TrainingAssessmentTest {
         assertEquals("مبتدئ", result.level)
     }
 
+    @Test
+    fun eachDomainHasTwoLessonsAtEveryLevel() {
+        TrainingCatalog.domains.forEach { domain ->
+            TrainingCatalog.levels.forEach { level ->
+                assertEquals(2, TrainingCatalog.lessons.count { it.domain == domain && it.level == level })
+            }
+        }
+    }
+
+    @Test
+    fun sevenOfEightAnswersMeetThePassThreshold() {
+        val domain = TrainingCatalog.domains.first()
+        val questions = TrainingAssessment.questionsFor(domain)
+        val answers = questions.mapIndexed { index, lesson ->
+            lesson.id to if (index == 0) (lesson.correctIndex + 1) % lesson.choices.size else lesson.correctIndex
+        }.toMap()
+        val result = TrainingAssessment.grade(domain, answers)
+        assertEquals(87, result.percentage)
+        assertTrue(result.passed)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun incompleteAssessmentCannotBeGraded() {
         val domain = TrainingCatalog.domains.first()
