@@ -1,0 +1,16 @@
+اسم ZIP: CyberArabic_GitHub_Ready.zip
+اسم المستودع: cyber-arabic-mentor
+
+pkg update -y && pkg upgrade -y
+pkg install git gh unzip -y
+termux-setup-storage
+cd ~/storage/downloads
+unzip CyberArabic_GitHub_Ready.zip
+cd CyberArabic
+gh auth login
+git init -b main
+git add .
+git commit -m "Initial CyberArabic Android project"
+gh repo create cyber-arabic-mentor --public --source=. --remote=origin --push
+
+بعدها: GitHub > المستودع > Actions > Android APK > انتظر نجاح البناء > Artifacts > CyberArabic-debug-apk > نزّل وفك الضغط وثبّت app-debug.apk.
