@@ -21,8 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import org.json.JSONArray
-import org.json.JSONObject
 import java.net.URI
 import java.util.UUID
 
@@ -64,50 +62,11 @@ internal object LearningSourceRules {
 }
 
 internal object LearningSourcesStore {
-    private const val PREFS = "cyber_arabic_learning_sources"
-    private const val KEY = "items"
+    fun load(context: Context): List<LearningSource> =
+        LocalLearningDatabase.get(context).loadSources(context)
 
-    fun load(context: Context): List<LearningSource> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
-        return try {
-            val array = JSONArray(raw)
-            (0 until array.length()).mapNotNull { index ->
-                val item = array.optJSONObject(index) ?: return@mapNotNull null
-                val type = runCatching { LearningSourceType.valueOf(item.optString("type")) }.getOrNull()
-                    ?: return@mapNotNull null
-                LearningSource(
-                    id = item.optString("id"),
-                    type = type,
-                    title = item.optString("title"),
-                    content = item.optString("content"),
-                    category = item.optString("category"),
-                    uri = item.optString("uri"),
-                    mimeType = item.optString("mimeType"),
-                    addedAt = item.optLong("addedAt"),
-                    isFavorite = item.optBoolean("isFavorite", false)
-                )
-            }
-        } catch (_: Exception) { emptyList() }
-    }
-
-    fun save(context: Context, sources: List<LearningSource>) {
-        val array = JSONArray()
-        sources.forEach { source ->
-            array.put(JSONObject().apply {
-                put("id", source.id)
-                put("type", source.type.name)
-                put("title", source.title)
-                put("content", source.content)
-                put("category", source.category)
-                put("uri", source.uri)
-                put("mimeType", source.mimeType)
-                put("addedAt", source.addedAt)
-                put("isFavorite", source.isFavorite)
-            })
-        }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY, array.toString()).apply()
-    }
+    fun save(context: Context, sources: List<LearningSource>) =
+        LocalLearningDatabase.get(context).saveSources(context, sources)
 
     fun displayName(context: Context, uri: Uri): String {
         return try {
