@@ -279,7 +279,11 @@ internal object LearningSourcesFullBackup {
         }
     }
 
-    internal fun isSafeMediaEntryName(name: String): Boolean = name.matches(Regex(MEDIA_ENTRY_PATTERN))
+    internal fun isSafeMediaEntryName(name: String): Boolean {
+        if (!name.matches(Regex(MEDIA_ENTRY_PATTERN))) return false
+        val leaf = name.substringAfter("media/")
+        return leaf != "." && leaf != ".."
+    }
 
     private fun File.sha256(): String {
         val digest = MessageDigest.getInstance("SHA-256")
