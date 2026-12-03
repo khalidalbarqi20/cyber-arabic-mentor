@@ -777,9 +777,7 @@ private object CyberAssistant {
                 ?.takeIf { it.fromUser }
                 ?.imagePath
                 ?.takeIf { AssistantImageStore.isManagedPath(context, it) && File(it).isFile }
-            val loopbackHost = url.host.equals("127.0.0.1", ignoreCase = true) ||
-                url.host.equals("localhost", ignoreCase = true) || url.host == "::1" || url.host == "[::1]"
-            if (currentImagePath != null && url.protocol != "https" && !loopbackHost) {
+            if (currentImagePath != null && !AssistantVisionPayload.permitsImageTransfer(url.protocol, url.host)) {
                 return@withContext "تم إيقاف إرسال الصورة: عنوان الخادم ليس HTTPS ولا يشير إلى الجهاز نفسه. استخدم HTTPS أو خادماً محلياً على loopback لحماية الصورة أثناء النقل."
             }
             val systemPrompt = """
