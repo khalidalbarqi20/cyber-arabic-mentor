@@ -97,34 +97,35 @@ internal object StudyPlanCatalog {
         val lessonDone = settings.getStringSet("training_completed_ids", emptySet())?.toSet() ?: emptySet()
         val units = mutableListOf<StudyUnit>()
         TrainingCatalog.lessons.forEach { lesson ->
-            units += StudyUnit(lesson.id, lesson.title, lesson.domain, "درس", lesson.id in lessonDone)
+            units += StudyUnit("lesson:${lesson.id}", lesson.title, lesson.domain, "درس", lesson.id in lessonDone)
         }
 
         fun addChallenges(
             preferenceName: String,
             idsAndTitles: List<Triple<String, String, String>>,
-            kind: String
+            kind: String,
+            prefix: String
         ) {
             val done = context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
                 .getStringSet("completed_ids", emptySet())?.toSet()
                 ?: context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
                     .getStringSet("completed_task_ids", emptySet())?.toSet().orEmpty()
             idsAndTitles.forEach { (id, title, domain) ->
-                units += StudyUnit(id, title, domain, kind, id in done)
+                units += StudyUnit("$prefix:$id", title, domain, kind, id in done)
             }
         }
 
         addChallenges(
             "cyber_arabic_capstones",
             CapstoneCatalog.projects.flatMap { project -> project.tasks.map { Triple(it.id, it.title, project.domain) } },
-            "مشروع ختامي"
+            "مشروع ختامي", "capstone"
         )
-        addChallenges("cyber_arabic_advanced_network", AdvancedNetworkCatalog.challenges.map { Triple(it.id, it.title, it.module) }, "تحدي شبكات")
-        addChallenges("cyber_arabic_windows_ad", WindowsAdCatalog.challenges.map { Triple(it.id, it.title, it.module) }, "تحدي Windows")
-        addChallenges("cyber_arabic_soc_siem", SocSiemCatalog.challenges.map { Triple(it.id, it.title, it.module) }, "تحدي SOC")
-        addChallenges("cyber_arabic_digital_forensics", DigitalForensicsCatalog.challenges.map { Triple(it.id, it.title, it.module) }, "تحدي أدلة رقمية")
-        addChallenges("cyber_arabic_vulnerability_management", VulnerabilityManagementCatalog.challenges.map { Triple(it.id, it.title, it.module) }, "تحدي إدارة ثغرات")
-        addChallenges("cyber_arabic_mobile_security", MobileSecurityCatalog.challenges.map { Triple(it.id, it.title, it.module) }, "تحدي أمن Android")
+        addChallenges("cyber_arabic_advanced_network", AdvancedNetworkCatalog.challenges.map { Triple(it.id, it.title, it.module) }, "تحدي شبكات", "network")
+        addChallenges("cyber_arabic_windows_ad", WindowsAdCatalog.challenges.map { Triple(it.id, it.title, it.module) }, "تحدي Windows", "windows")
+        addChallenges("cyber_arabic_soc_siem", SocSiemCatalog.challenges.map { Triple(it.id, it.title, it.module) }, "تحدي SOC", "soc")
+        addChallenges("cyber_arabic_digital_forensics", DigitalForensicsCatalog.challenges.map { Triple(it.id, it.title, it.module) }, "تحدي أدلة رقمية", "forensics")
+        addChallenges("cyber_arabic_vulnerability_management", VulnerabilityManagementCatalog.challenges.map { Triple(it.id, it.title, it.module) }, "تحدي إدارة ثغرات", "vulnerability")
+        addChallenges("cyber_arabic_mobile_security", MobileSecurityCatalog.challenges.map { Triple(it.id, it.title, it.module) }, "تحدي أمن Android", "mobile")
         return units.distinctBy { it.id }
     }
 
@@ -137,14 +138,14 @@ internal object StudyPlanCatalog {
                 (0 until weak.length()).map { weak.optString(it) }
             }.getOrDefault(emptyList())
         }.toSet()
-        return TrainingCatalog.lessons.filter { it.title in weakTitles }.map { it.id }.toSet()
+        return TrainingCatalog.lessons.filter { it.title in weakTitles }.map { "lesson:${it.id}" }.toSet()
     }
 
     fun dueLessonIds(context: Context, nowMillis: Long): Set<String> =
         TrainingCatalog.lessons.filter { lesson ->
             val schedule = ReviewStorage.load(context, lesson.id)
             schedule == null || schedule.dueAtMillis <= nowMillis
-        }.map { it.id }.toSet()
+        }.map { "lesson:${it.id}" }.toSet()
 }
 
 internal object StudyPlanStore {
