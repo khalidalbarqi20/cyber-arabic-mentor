@@ -36,7 +36,7 @@ class AdvancedAcademyTest {
             assertTrue(it.choices.size >= 4)
             assertTrue(it.correctIndex in it.choices.indices)
             assertTrue(it.hints.size >= 3)
-            assertTrue(it.walkthrough.lines().size >= 4)
+            assertTrue(it.walkthrough.joinToString("\n").lines().size >= 4)
             assertTrue(it.defensiveLesson.isNotBlank())
             assertTrue(it.simulatedEvidence.contains("محاكاة"))
         }
