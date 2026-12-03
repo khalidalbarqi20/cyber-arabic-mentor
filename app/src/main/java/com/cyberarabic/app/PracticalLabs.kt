@@ -303,7 +303,7 @@ fun PracticalLabsScreen(context: Context, modifier: Modifier = Modifier) {
                         if (selectedAnswer == step.correctIndex && step.id !in completed) {
                             val updated = completed + step.id
                             completed = updated
-                            prefs.edit().putStringSet("completed_steps", updated).apply()
+                            prefs.edit().putStringSet("completed_steps", updated.toMutableSet()).apply()
                         }
                     }, enabled = selectedAnswer >= 0 && !checked) {
                         Text("تحقق من إجابتي")
