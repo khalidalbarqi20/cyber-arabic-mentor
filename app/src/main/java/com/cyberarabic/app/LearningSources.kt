@@ -23,6 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.net.URI
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal enum class LearningSourceType { TEXT, LINK, IMAGE, VIDEO }
 
@@ -95,6 +98,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
     var editError by remember { mutableStateOf("") }
     var linkingSource by remember { mutableStateOf<LearningSource?>(null) }
     var targetSearch by remember { mutableStateOf("") }
+    val coroutineScope = rememberCoroutineScope()
 
     fun addSource(source: LearningSource) {
         sources.add(0, source)
@@ -107,27 +111,32 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
 
     fun addPickedFile(uri: Uri?, type: LearningSourceType) {
         if (uri == null) return
-        val name = LearningSourcesStore.displayName(context, uri)
         val mime = context.contentResolver.getType(uri).orEmpty()
         val validMime = if (type == LearningSourceType.IMAGE) mime.startsWith("image/") else mime.startsWith("video/")
         if (!validMime) {
             message = "نوع الملف لا يطابق الخيار المحدد"
             return
         }
-        var persisted = true
-        try {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (_: Exception) { persisted = false }
-        val item = LearningSource(
-            id = UUID.randomUUID().toString(),
-            type = type,
-            title = (title.trim().ifBlank { name }).take(120),
-            category = category.trim().take(60),
-            uri = uri.toString(),
-            mimeType = mime
-        )
-        addSource(item)
-        if (!persisted) message = "أضيف الملف، لكن مزود الملفات لم يسمح بحفظ الإذن الدائم؛ قد تحتاج لإضافته مجدداً لاحقاً"
+        val displayName = LearningSourcesStore.displayName(context, uri)
+        message = "جارٍ نسخ الملف إلى مساحة التطبيق الخاصة..."
+        coroutineScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { LearningMediaFiles.copyIntoPrivateStorage(context, uri, mime) }
+            }.onSuccess { privateUri ->
+                val item = LearningSource(
+                    id = UUID.randomUUID().toString(),
+                    type = type,
+                    title = (title.trim().ifBlank { displayName }).take(120),
+                    category = category.trim().take(60),
+                    uri = privateUri,
+                    mimeType = mime
+                )
+                addSource(item)
+                message = "تم حفظ الملف داخل مساحة التطبيق الخاصة؛ لا يعتمد على بقاء الملف الأصلي"
+            }.onFailure { error ->
+                message = "تعذر حفظ الملف: ${error.message ?: "خطأ غير معروف"}"
+            }
+        }
     }
 
     val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -171,6 +180,32 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
     }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         addPickedFile(it, LearningSourceType.VIDEO)
+    }
+
+    LaunchedEffect(Unit) {
+        // Upgrade previously saved external content:// references by copying first.
+        // Keep the old reference untouched if copying fails, so migration never loses access.
+        val legacyMedia = sources.toList().filter {
+            (it.type == LearningSourceType.IMAGE || it.type == LearningSourceType.VIDEO) &&
+                it.uri.startsWith("content://") && !LearningMediaFiles.isManaged(it.uri)
+        }
+        var migratedCount = 0
+        legacyMedia.forEach { legacy ->
+            val copied = withContext(Dispatchers.IO) {
+                runCatching { LearningMediaFiles.copyIntoPrivateStorage(context, Uri.parse(legacy.uri), legacy.mimeType) }
+            }
+            copied.onSuccess { privateUri ->
+                val index = sources.indexOfFirst { it.id == legacy.id }
+                if (index >= 0) {
+                    sources[index] = sources[index].copy(uri = privateUri)
+                    migratedCount++
+                }
+            }
+        }
+        if (migratedCount > 0) {
+            LearningSourcesStore.save(context, sources.toList())
+            message = "تم نقل $migratedCount من ملفاتك القديمة إلى مساحة التطبيق الخاصة. بقيت الملفات التي تعذر نسخها على مراجعها الأصلية دون حذف."
+        }
     }
 
     val filtered = sources.filter { source ->
@@ -219,11 +254,11 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.AddLink, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("حفظ الرابط") }
                     }
                     LearningSourceType.IMAGE -> {
-                        Text("اختر صورة من ملفات جهازك. لا يطلب التطبيق صلاحية الوصول الشامل للصور.")
+                        Text("اختر صورة؛ سيُنسخ الملف إلى مساحة التطبيق الخاصة (حتى 25 ميجابايت).")
                         Button(onClick = { imagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Image, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("اختيار صورة") }
                     }
                     LearningSourceType.VIDEO -> {
-                        Text("اختر فيديو من ملفات جهازك. يحتفظ التطبيق بمرجع الملف ولا ينسخ الفيديو إلى مساحة التطبيق.")
+                        Text("اختر فيديو؛ سيُنسخ إلى مساحة التطبيق الخاصة (حتى 250 ميجابايت).")
                         Button(onClick = { videoPicker.launch(arrayOf("video/*")) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.VideoLibrary, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("اختيار فيديو") }
                     }
                 }
@@ -242,7 +277,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                 Icon(Icons.Default.FileUpload, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("استيراد نسخة")
             }
         }
-        Text("النسخة الاحتياطية الحالية تحفظ النصوص والروابط فقط؛ لا تشمل ملفات الوسائط أو روابط ربط المصادر بالدروس والمسارات والمختبرات. ستتم إضافة النسخ الكامل في مرحلة لاحقة.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+        Text("النسخة الاحتياطية الحالية تحفظ النصوص والروابط فقط؛ لا تشمل ملفات الوسائط أو روابط ربط المصادر بالدروس والمسارات والمختبرات. احتفظ بنسخة مستقلة من المرفقات المهمة.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
         OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("ابحث في مكتبتك") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("الكل", "المفضلة", "نصوص", "روابط", "صور", "فيديوهات").forEach { value ->
@@ -311,6 +346,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                                     LearningSourceLinksStore.removeSource(context, item.id)
                                     LearningSourcesStore.save(context, sources.toList())
                                     if (item.uri.isNotBlank()) {
+                                        LearningMediaFiles.deleteManaged(context, item.uri)
                                         runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(item.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                                     }
                                     message = "تم حذف المصدر من مكتبتك"
