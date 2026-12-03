@@ -108,7 +108,7 @@ fun CyberArabicApp(context: Context) {
                     },
                     modifier = Modifier.padding(padding)
                 )
-                1 -> AcademyScreen(Modifier.padding(padding))
+                1 -> AcademyScreen(context, Modifier.padding(padding))
                 2 -> ToolLibraryScreen(Modifier.padding(padding))
                 3 -> ResultAnalysisScreen(diagnosticInput, { diagnosticInput = it }, Modifier.padding(padding))
                 4 -> CommandLabScreen(draftCommand, { draftCommand = it }, Modifier.padding(padding))
@@ -186,31 +186,137 @@ fun AssistantScreen(
 }
 
 @Composable
-fun AcademyScreen(modifier: Modifier = Modifier) {
-    val lessons = listOf(
-        "1. أساسيات Linux والطرفية" to "المسارات والملفات والصلاحيات والأوامر الأساسية. جرّب pwd وls وwhoami.",
-        "2. أساسيات الشبكات" to "IPv4 وIPv6 وMAC وDNS وTCP/UDP والمنافذ وعناوين loopback.",
-        "3. أدوات الاستكشاف" to "مقدمة في nmap وcurl وdig وip مع الالتزام بالأهداف المملوكة أو المصرح بها.",
-        "4. قراءة نتائج الفحص" to "معاني open وclosed وfiltered، والفرق بين الملاحظة والاستنتاج.",
-        "5. أمن الأنظمة" to "التحديثات، أقل الصلاحيات، الجدران النارية، والسجلات.",
-        "6. مختبرات CTF" to "التدريب داخل مختبر محلي أو منصة مصرح بها، دون استهداف أنظمة الغير."
-    )
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("مسارك التعليمي", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("محتوى تأسيسي منظم. هذه ليست بعدُ منصة دروس تفاعلية كاملة.")
+fun AcademyScreen(context: Context, modifier: Modifier = Modifier) {
+    val prefs = remember(context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    val completedIds = remember {
+        mutableStateListOf<String>().apply {
+            addAll(prefs.getStringSet("training_completed_ids", emptySet()) ?: emptySet())
+        }
+    }
+    var score by remember { mutableIntStateOf(prefs.getInt("training_score", 0)) }
+    var domain by remember { mutableStateOf(TrainingCatalog.domains.first()) }
+    var level by remember { mutableStateOf(TrainingCatalog.levels.first()) }
+    var selectedAnswer by remember { mutableIntStateOf(-1) }
+    var showHint by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
+
+    val lesson = TrainingCatalog.lessons.first { it.domain == domain && it.level == level }
+    val completedCount = completedIds.size
+    val progress = completedCount.toFloat() / TrainingCatalog.lessons.size.toFloat()
+
+    LaunchedEffect(lesson.id) {
+        selectedAnswer = -1
+        showHint = false
+        submitted = completedIds.contains(lesson.id)
+    }
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
+        Text("الأكاديمية التفاعلية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("تدريب تدريجي في ستة مسارات وأربعة مستويات. حل السيناريو، اطلب تلميحاً عند الحاجة، ثم راجع تفسير الإجابة.")
+        Spacer(Modifier.height(10.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("تقدمك", fontWeight = FontWeight.Bold)
+                    Text("$completedCount / ${TrainingCatalog.lessons.size}")
+                }
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(4.dp))
+                Text("النقاط: $score  •  الدروس المكتملة: $completedCount", style = MaterialTheme.typography.labelMedium)
+                Text("التقدم محفوظ محلياً على هذا الجهاز.", style = MaterialTheme.typography.labelSmall)
+            }
+        }
         Spacer(Modifier.height(12.dp))
-        lessons.forEach { (title, desc) ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                Column(Modifier.padding(14.dp)) {
-                    Text(title, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Text(desc)
+        Text("1. اختر المجال", fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TrainingCatalog.domains.forEach { item ->
+                FilterChip(selected = domain == item, onClick = { domain = item }, label = { Text(item) })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("2. اختر المستوى", fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TrainingCatalog.levels.forEach { item ->
+                FilterChip(selected = level == item, onClick = { level = item }, label = { Text(item) })
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.padding(14.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(lesson.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    AssistChip(onClick = {}, label = { Text(lesson.level) })
+                }
+                Text(lesson.objective, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                Spacer(Modifier.height(10.dp))
+                Text("السيناريو", fontWeight = FontWeight.Bold)
+                Text(lesson.scenario)
+                Spacer(Modifier.height(12.dp))
+                Text(lesson.question, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                lesson.choices.forEachIndexed { index, choice ->
+                    OutlinedButton(
+                        onClick = { selectedAnswer = index },
+                        enabled = !submitted,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (selectedAnswer == index) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+                        )
+                    ) {
+                        Text("${index + 1}. $choice", modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                if (!submitted) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { showHint = !showHint }) {
+                            Icon(Icons.Default.Lightbulb, contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (showHint) "إخفاء التلميح" else "أعطني تلميحاً")
+                        }
+                        Button(onClick = {
+                            if (selectedAnswer >= 0) {
+                                submitted = true
+                                if (!completedIds.contains(lesson.id)) {
+                                    completedIds.add(lesson.id)
+                                    prefs.edit().putStringSet("training_completed_ids", completedIds.toSet()).apply()
+                                    if (selectedAnswer == lesson.correctIndex) {
+                                        score += 10
+                                        prefs.edit().putInt("training_score", score).apply()
+                                    }
+                                }
+                            }
+                        }, enabled = selectedAnswer >= 0) { Text("تحقق من إجابتي") }
+                    }
+                    if (showHint) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("تلميح: ${lesson.hint}", color = MaterialTheme.colorScheme.tertiary)
+                    }
+                } else {
+                    val isCorrect = selectedAnswer == lesson.correctIndex
+                    Spacer(Modifier.height(10.dp))
+                    Text(if (isCorrect) "إجابة صحيحة — أحسنت" else "ليست الإجابة الصحيحة", fontWeight = FontWeight.Bold, color = if (isCorrect) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    Text("الإجابة الصحيحة: ${lesson.choices[lesson.correctIndex]}")
+                    Spacer(Modifier.height(6.dp))
+                    Text("التفسير", fontWeight = FontWeight.Bold)
+                    Text(lesson.explanation)
+                    Spacer(Modifier.height(8.dp))
+                    Text("تحدّيك العملي", fontWeight = FontWeight.Bold)
+                    Text(lesson.challenge)
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = {
+                        val domainIndex = TrainingCatalog.domains.indexOf(domain)
+                        val nextDomain = TrainingCatalog.domains[(domainIndex + 1) % TrainingCatalog.domains.size]
+                        domain = nextDomain
+                        level = TrainingCatalog.levels.first()
+                    }) { Text("انتقل إلى المسار التالي") }
                 }
             }
         }
+        Spacer(Modifier.height(12.dp))
+        Text("ضوابط التدريب", fontWeight = FontWeight.Bold)
+        Text("التطبيق لا ينفذ أي أمر ولا يفحص شبكات تلقائياً. التمارين مصممة للتعلم والدفاع ومختبرات تملكها أو لديك تصريح واضح لاختبارها.")
     }
 }
-
 
 @Composable
 fun ToolLibraryScreen(modifier: Modifier = Modifier) {
