@@ -45,7 +45,7 @@ class SecurityLogAnalyzerTest {
             {"timestamp":"2026-12-04T10:00:01Z","event_type":"alert","src_ip":"10.0.0.3","dest_ip":"198.51.100.5","dest_port":443,"proto":"TCP","alert":{"signature":"Suspicious TLS Pattern","severity":1}}
         """.trimIndent()
 
-        val result = ResultAnalyzer.analyze(output)
+        val result = SecurityLogAnalyzer.analyze(output) ?: error("Expected Suricata analysis")
         assertTrue(result.contains("تحليل تنبيهات Suricata EVE"))
         assertTrue(result.contains("عدد التنبيهات: 2"))
         assertTrue(result.contains("عالية (1): 1"))
