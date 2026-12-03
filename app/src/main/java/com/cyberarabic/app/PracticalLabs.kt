@@ -276,6 +276,7 @@ fun PracticalLabsScreen(context: Context, modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(8.dp))
                 Text("الدليل — بيانات محاكاة", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.tertiary)
                 Text(step.evidence)
+                LinkedLearningSources(context, "labstep:${step.id}")
                 Spacer(Modifier.height(8.dp))
                 Text(step.question, fontWeight = FontWeight.SemiBold)
                 step.choices.forEachIndexed { index, choice ->

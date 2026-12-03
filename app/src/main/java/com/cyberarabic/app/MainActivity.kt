@@ -276,6 +276,7 @@ fun AcademyScreen(context: Context, modifier: Modifier = Modifier) {
                     AssistChip(onClick = {}, label = { Text(lesson.level) })
                 }
                 Text(lesson.objective, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                LinkedLearningSources(context, "lesson:${lesson.id}")
                 Spacer(Modifier.height(10.dp))
                 Text("السيناريو", fontWeight = FontWeight.Bold)
                 Text(lesson.scenario)

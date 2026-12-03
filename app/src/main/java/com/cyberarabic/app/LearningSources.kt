@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -133,6 +134,8 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
     var editCategory by remember { mutableStateOf("") }
     var editContent by remember { mutableStateOf("") }
     var editError by remember { mutableStateOf("") }
+    var linkingSource by remember { mutableStateOf<LearningSource?>(null) }
+    var targetSearch by remember { mutableStateOf("") }
 
     fun addSource(source: LearningSource) {
         sources.add(0, source)
@@ -280,7 +283,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                 Icon(Icons.Default.FileUpload, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("استيراد نسخة")
             }
         }
-        Text("النسخة الاحتياطية تحفظ النصوص والروابط فقط؛ ملفات الصور والفيديو لا تُنسخ حالياً ويجب الاحتفاظ بها في موقعها الأصلي.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+        Text("النسخة الاحتياطية الحالية تحفظ النصوص والروابط فقط؛ لا تشمل ملفات الوسائط أو روابط ربط المصادر بالدروس والمسارات والمختبرات. ستتم إضافة النسخ الكامل في مرحلة لاحقة.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
         OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("ابحث في مكتبتك") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("الكل", "المفضلة", "نصوص", "روابط", "صور", "فيديوهات").forEach { value ->
@@ -324,6 +327,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                                 }) {
                                     Icon(if (item.isFavorite) Icons.Default.Star else Icons.Default.StarBorder, contentDescription = "تبديل المفضلة")
                                 }
+                                TextButton(onClick = { linkingSource = item; targetSearch = "" }) { Icon(Icons.Default.Link, contentDescription = null); Text("ربط") }
                                 TextButton(onClick = {
                                     editingSource = item
                                     editTitle = item.title
@@ -345,6 +349,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                                 }
                                 TextButton(onClick = {
                                     sources.removeAll { it.id == item.id }
+                                    LearningSourceLinksStore.removeSource(context, item.id)
                                     LearningSourcesStore.save(context, sources.toList())
                                     if (item.uri.isNotBlank()) {
                                         runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(item.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -358,6 +363,30 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
             }
         }
         Text("خصوصية: تُحفظ النصوص والروابط وبيانات المرفقات محلياً على الجهاز فقط. لا توجد مزامنة سحابية أو رفع إلى خادم.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+    }
+    linkingSource?.let { current ->
+        val targets = LearningSourceLinksStore.targets().filter { it.label.contains(targetSearch, ignoreCase = true) }
+        AlertDialog(
+            onDismissRequest = { linkingSource = null },
+            title = { Text("ربط المصدر بمحتوى تعليمي") },
+            text = {
+                Column {
+                    Text("اختر درساً أو خطوة مختبر أو مساراً لعرض هذا المصدر داخله.")
+                    OutlinedTextField(value = targetSearch, onValueChange = { targetSearch = it }, label = { Text("ابحث عن درس أو مختبر أو مسار") }, singleLine = true)
+                    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                        targets.forEach { target ->
+                            TextButton(onClick = {
+                                LearningSourceLinksStore.add(context, target.key, current.id)
+                                message = "تم ربط المصدر بـ ${target.label}"
+                                linkingSource = null
+                            }, modifier = Modifier.fillMaxWidth()) { Text(target.label, modifier = Modifier.fillMaxWidth()) }
+                        }
+                        if (targets.isEmpty()) Text("لا توجد نتائج مطابقة.")
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { linkingSource = null }) { Text("إغلاق") } }
+        )
     }
     editingSource?.let { current ->
         AlertDialog(
