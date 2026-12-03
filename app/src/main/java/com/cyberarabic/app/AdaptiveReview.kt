@@ -45,7 +45,7 @@ internal object ReviewScheduler {
     }
 }
 
-private object ReviewStorage {
+internal object ReviewStorage {
     private const val PREFS = "cyber_arabic_settings"
     private fun key(id: String) = "review_$id"
 
@@ -219,5 +219,16 @@ private fun AdaptiveReviewQuestion(
                 }
             }
         }
+    }
+}
+
+
+/** Marks weak topics from a completed assessment as short-interval review items. */
+internal fun scheduleAssessmentWeakLessons(context: Context, lessons: List<TrainingLesson>) {
+    val now = System.currentTimeMillis()
+    lessons.forEach { lesson ->
+        val previous = ReviewStorage.load(context, lesson.id)
+        val next = ReviewScheduler.next(previous, correct = false, nowMillis = now)
+        ReviewStorage.save(context, lesson.id, next)
     }
 }
