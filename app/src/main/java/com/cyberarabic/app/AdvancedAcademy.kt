@@ -19,7 +19,7 @@ internal data class VulnerabilityLesson(
 
 internal data class ProTechnique(
     val id: String, val area: String, val title: String,
-    val whenToUse: String, val workflow: List<String>,
+    val whenToUse: String, val workflow: String,
     val insight: String, val pitfall: String
 )
 
@@ -27,7 +27,7 @@ internal data class IncidentPuzzle(
     val id: String, val area: String, val title: String, val year: String,
     val historicalContext: String, val simulatedEvidence: String,
     val question: String, val choices: List<String>, val correctIndex: Int,
-    val hints: List<String>, val walkthrough: List<String>,
+    val hints: List<String>, val walkthrough: String,
     val defensiveLesson: String
 )
 
