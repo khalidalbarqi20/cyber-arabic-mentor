@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -215,6 +217,7 @@ fun AcademyScreen(modifier: Modifier = Modifier) {
 fun ToolLibraryScreen(modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("الكل") }
+    val uriHandler = LocalUriHandler.current
     val filtered = remember(query, category) {
         ToolCatalog.tools.filter { tool ->
             (category == "الكل" || tool.category == category) &&
@@ -247,7 +250,7 @@ fun ToolLibraryScreen(modifier: Modifier = Modifier) {
                         Text("التثبيت / الوصول: " + tool.install, style = MaterialTheme.typography.bodySmall)
                         Text("مثال: " + tool.example, style = MaterialTheme.typography.bodySmall)
                         Text("ملاحظات وقيود: " + tool.notes, style = MaterialTheme.typography.bodySmall)
-                        Text("الموقع الرسمي: " + tool.official, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        TextButton(onClick = { runCatching { uriHandler.openUri(tool.official) } }) { Text("فتح الموقع الرسمي") }
                     }
                 }
             }
