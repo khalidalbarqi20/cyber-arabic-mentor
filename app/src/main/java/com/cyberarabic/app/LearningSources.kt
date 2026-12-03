@@ -282,7 +282,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                 Icon(Icons.Default.FileUpload, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("استيراد نسخة")
             }
         }
-        Text("النسخة الاحتياطية تحفظ النصوص والروابط فقط؛ ملفات الصور والفيديو لا تُنسخ حالياً ويجب الاحتفاظ بها في موقعها الأصلي.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+        Text("النسخة الاحتياطية الحالية تحفظ النصوص والروابط فقط؛ لا تشمل ملفات الوسائط أو روابط ربط المصادر بالدروس والمسارات والمختبرات. ستتم إضافة النسخ الكامل في مرحلة لاحقة.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
         OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("ابحث في مكتبتك") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("الكل", "المفضلة", "نصوص", "روابط", "صور", "فيديوهات").forEach { value ->
@@ -348,6 +348,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                                 }
                                 TextButton(onClick = {
                                     sources.removeAll { it.id == item.id }
+                                    LearningSourceLinksStore.removeSource(context, item.id)
                                     LearningSourcesStore.save(context, sources.toList())
                                     if (item.uri.isNotBlank()) {
                                         runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(item.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
