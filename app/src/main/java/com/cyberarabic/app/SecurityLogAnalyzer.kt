@@ -57,13 +57,11 @@ internal object SecurityLogAnalyzer {
 
     private fun analyzeWindowsEvents(text: String): String? {
         val ids = mutableListOf<Int>()
-        val patterns = listOf(
-            Regex("""(?im)\bEvent\s*ID\s*[:=]\s*(\d{3,6})"""),
-            Regex("""(?im)<EventID>\s*(\d{3,6})\s*</EventID>""")
-        )
-        patterns.forEach { pattern ->
-            pattern.findAll(text).forEach { match -> match.groupValues[1].toIntOrNull()?.let { ids += it } }
+        val plainEvents = Regex("""(?im)\bEvent\s*ID\s*[:=]\s*(\d{3,6})""").findAll(text).toList()
+        val eventMatches = if (plainEvents.isNotEmpty()) plainEvents else {
+            Regex("""(?im)<EventID>\s*(\d{3,6})\s*</EventID>""").findAll(text).toList()
         }
+        eventMatches.forEach { match -> match.groupValues[1].toIntOrNull()?.let { ids += it } }
         if (ids.isEmpty()) return null
         val counts = ids.groupingBy { it }.eachCount()
         val known = listOf(4624, 4625, 4648, 4688, 4720, 4740, 1102)
