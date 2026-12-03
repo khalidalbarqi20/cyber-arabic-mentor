@@ -12,8 +12,8 @@ android {
         applicationId = "com.cyberarabic.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 42
-        versionName = "0.41.0"
+        versionCode = 43
+        versionName = "0.42.0"
     }
 
     compileOptions {
