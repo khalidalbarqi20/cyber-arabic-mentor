@@ -656,7 +656,9 @@ fun CommandLabScreen(command: String, onCommand: (String) -> Unit, modifier: Mod
 @Composable
 fun SettingsScreen(
     endpoint: String,
+    modelName: String,
     onEndpoint: (String) -> Unit,
+    onModelName: (String) -> Unit,
     onSave: () -> Unit,
     onTest: () -> Unit,
     status: String,
@@ -665,7 +667,7 @@ fun SettingsScreen(
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("الإعدادات والخصوصية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text("عنوان خادم llama.cpp المتوافق مع OpenAI API")
+        Text("عنوان خادم OpenAI-compatible Chat Completions")
         OutlinedTextField(
             value = endpoint,
             onValueChange = onEndpoint,
@@ -675,6 +677,15 @@ fun SettingsScreen(
         )
         Text("مثال على خادم يعمل على الجهاز نفسه: $DEFAULT_ENDPOINT")
         Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = modelName,
+            onValueChange = onModelName,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("معرّف النموذج في الخادم") },
+            singleLine = true
+        )
+        Text("لتحليل الصور اختر نموذجاً متعدد الوسائط (Vision) وتأكد أن الخادم يدعم image_url بصيغة Data URL.")
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onSave) { Text("حفظ") }
             OutlinedButton(onClick = onTest) { Text("اختبار الاتصال") }
@@ -683,11 +694,11 @@ fun SettingsScreen(
         Text("الحالة: $status")
         Spacer(Modifier.height(12.dp))
         Text(
-            "الخصوصية: عند إرسال سؤال، يرسله التطبيق إلى عنوان الخادم الذي أدخلته. لا يوجد خادم سحابي افتراضي ولا مفتاح API مضمّن. لا تستخدم عنواناً عاماً غير موثوق ولا ترسل كلمات مرور أو مفاتيح خاصة."
+            "الخصوصية: عند إرسال سؤال أو صورة، يرسل التطبيق المحتوى إلى عنوان الخادم الذي أدخلته. افتراضياً العنوان محلي على الجهاز. لا تستخدم عنواناً عاماً غير موثوق ولا ترسل كلمات مرور أو مفاتيح خاصة أو صوراً حساسة."
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "مهم: يجب تشغيل llama.cpp server وتحميل نموذج محلي أولاً. وجود العنوان وحده لا يعني أن الذكاء الاصطناعي يعمل."
+            "مهم: يجب تشغيل خادم يدعم OpenAI Chat Completions وتحميل نموذج محلي أولاً. دعم النص لا يعني بالضرورة دعم الصور."
         )
     }
 }
