@@ -84,7 +84,7 @@ internal object TermuxResultParser {
 
     fun parse(bundle: Bundle?): TermuxExecutionResult {
         if (bundle == null) return TermuxExecutionResult("", "", null, null, "لم تصل حزمة نتيجة من Termux.")
-        return TermuxExecutionResult(
+        return parseFields(
             stdout = bundle.getString(STDOUT).orEmpty(),
             stderr = bundle.getString(STDERR).orEmpty(),
             exitCode = if (bundle.containsKey(EXIT_CODE)) bundle.getInt(EXIT_CODE) else null,
@@ -92,6 +92,14 @@ internal object TermuxResultParser {
             errorMessage = bundle.getString(ERROR_MESSAGE).orEmpty()
         )
     }
+
+    fun parseFields(
+        stdout: String,
+        stderr: String,
+        exitCode: Int?,
+        errorCode: Int?,
+        errorMessage: String
+    ) = TermuxExecutionResult(stdout, stderr, exitCode, errorCode, errorMessage)
 }
 
 internal object TermuxCommandLauncher {
