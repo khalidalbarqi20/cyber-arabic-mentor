@@ -122,6 +122,32 @@ internal class LocalLearningDatabase private constructor(context: Context) :
         } finally { db.endTransaction() }
     }
 
+    fun saveSourcesAndLinks(context: Context, sources: List<LearningSource>, links: Map<String, List<String>>) {
+        ensureLegacyMigrated(context)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("learning_sources", null, null)
+            sources.forEach { source ->
+                val values = ContentValues().apply {
+                    put("id", source.id); put("type", source.type.name); put("title", source.title)
+                    put("content", source.content); put("category", source.category); put("uri", source.uri)
+                    put("mime_type", source.mimeType); put("added_at", source.addedAt)
+                    put("is_favorite", if (source.isFavorite) 1 else 0)
+                }
+                db.insertOrThrow("learning_sources", null, values)
+            }
+            db.delete("learning_source_links", null, null)
+            links.forEach { (target, ids) ->
+                ids.distinct().forEach { id ->
+                    val values = ContentValues().apply { put("target_key", target); put("source_id", id) }
+                    db.insertOrThrow("learning_source_links", null, values)
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
     fun loadLinks(context: Context): Map<String, List<String>> {
         ensureLegacyMigrated(context)
         val result = linkedMapOf<String, MutableList<String>>()

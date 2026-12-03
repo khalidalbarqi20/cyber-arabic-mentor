@@ -99,6 +99,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
     var linkingSource by remember { mutableStateOf<LearningSource?>(null) }
     var targetSearch by remember { mutableStateOf("") }
     var mediaUsage by remember { mutableStateOf(LearningMediaFiles.usedBytes(context)) }
+    var backupBusy by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
     fun addSource(source: LearningSource) {
@@ -174,6 +175,54 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                 LearningSourcesStore.save(context, sources.toList())
                 message = "تم استيراد ${additions.size} مصدر نصي/رابط. المرفقات غير مضمنة في هذه النسخة وعددها ${result.skippedAttachments}."
             }.onFailure { message = "تعذر استيراد النسخة: ${it.message ?: "ملف غير صالح"}" }
+        }
+    }
+
+    val fullBackupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) {
+            val sourceSnapshot = sources.toList()
+            val linkSnapshot = LearningSourceLinksStore.load(context)
+            message = "جارٍ إنشاء نسخة كاملة من المكتبة..."
+            backupBusy = true
+            coroutineScope.launch {
+                try {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            val output = context.contentResolver.openOutputStream(uri) ?: error("تعذر فتح ملف النسخة للكتابة")
+                            output.use { LearningSourcesFullBackup.export(context, sourceSnapshot, linkSnapshot, it) }
+                        }
+                    }.onSuccess {
+                        message = "تم إنشاء نسخة كاملة تشمل النصوص والروابط والارتباطات والصور والفيديوهات"
+                    }.onFailure { error ->
+                        message = "فشل إنشاء النسخة الكاملة: ${error.message ?: "خطأ غير معروف"}"
+                    }
+                } finally { backupBusy = false }
+            }
+        }
+    }
+    val fullBackupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val sourceSnapshot = sources.toList()
+            val linkSnapshot = LearningSourceLinksStore.load(context)
+            message = "جارٍ فحص النسخة واستعادة محتوياتها..."
+            backupBusy = true
+            coroutineScope.launch {
+                try {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            val input = context.contentResolver.openInputStream(uri) ?: error("تعذر قراءة ملف النسخة")
+                            input.use { LearningSourcesFullBackup.restore(context, it, sourceSnapshot, linkSnapshot) }
+                        }
+                    }.onSuccess { restored ->
+                        sources.clear()
+                        sources.addAll(restored.sources)
+                        mediaUsage = LearningMediaFiles.usedBytes(context)
+                        message = "تمت الاستعادة: ${restored.importedSources} مصدر جديد، منها ${restored.importedMedia} مرفقاً. تم الاحتفاظ بمحتوياتك الحالية."
+                    }.onFailure { error ->
+                        message = "تعذرت الاستعادة ولم تُستبدل مكتبتك الحالية: ${error.message ?: "ملف غير صالح"}"
+                    }
+                } finally { backupBusy = false }
+            }
         }
     }
 
@@ -273,14 +322,23 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { backupExportLauncher.launch("cyberarabic-learning-sources.json") }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.FileDownload, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("تصدير نسخة")
+            Button(onClick = { fullBackupExportLauncher.launch("cyberarabic-learning-library.zip") }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FileDownload, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("نسخة كاملة ZIP")
             }
-            OutlinedButton(onClick = { backupImportLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.FileUpload, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("استيراد نسخة")
+            OutlinedButton(onClick = { fullBackupImportLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*")) }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FileUpload, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("استعادة كاملة")
             }
         }
-        Text("النسخة الاحتياطية الحالية تحفظ النصوص والروابط فقط؛ لا تشمل ملفات الوسائط أو روابط ربط المصادر بالدروس والمسارات والمختبرات. احتفظ بنسخة مستقلة من المرفقات المهمة.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { backupExportLauncher.launch("cyberarabic-learning-sources.json") }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FileDownload, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("JSON نصوص")
+            }
+            OutlinedButton(onClick = { backupImportLauncher.launch(arrayOf("application/json", "text/json", "*/*")) }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FileUpload, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("JSON استيراد")
+            }
+        }
+        Text("النسخة الكاملة ZIP تشمل النصوص والروابط والتصنيفات والمفضلة وارتباطات الدروس والمختبرات والمسارات وملفات الصور والفيديو. خيارات JSON القديمة تحفظ النصوص والروابط فقط.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+        Text("تنبيه خصوصية: ملف ZIP غير مشفر؛ احفظه في مكان موثوق ولا تستورد ملفات من مصدر مجهول. بصمات SHA-256 تكشف تلف الملف ولا تثبت هوية مصدره.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
         Text("مساحة المرفقات: ${mediaUsage / (1024 * 1024)} / 500 ميجابايت", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
         OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("ابحث في مكتبتك") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -386,6 +444,17 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                 }
             },
             confirmButton = { TextButton(onClick = { linkingSource = null }) { Text("إغلاق") } }
+        )
+    }
+    if (backupBusy) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("جارٍ تنفيذ النسخ الاحتياطي") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator()
+                Text("لا تغلق التطبيق أو تحاول تعديل المكتبة حتى تكتمل العملية.")
+            } },
+            confirmButton = { }
         )
     }
     editingSource?.let { current ->
