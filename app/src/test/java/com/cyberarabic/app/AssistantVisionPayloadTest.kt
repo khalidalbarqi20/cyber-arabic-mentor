@@ -27,6 +27,13 @@ class AssistantVisionPayloadTest {
         assertEquals("data:image/jpeg;base64,QUJD", imageUrl)
     }
 
+    @Test fun remoteImageTransferRequiresHttpsButAllowsLoopbackHttp() {
+        assertTrue(AssistantVisionPayload.permitsImageTransfer("https", "vision.example.com"))
+        assertTrue(AssistantVisionPayload.permitsImageTransfer("http", "127.0.0.1"))
+        assertTrue(AssistantVisionPayload.permitsImageTransfer("http", "localhost"))
+        assertFalse(AssistantVisionPayload.permitsImageTransfer("http", "192.168.1.20"))
+    }
+
     @Test fun imageDataUrlUsesJpegMimeType() {
         assertTrue(AssistantVisionPayload.dataUrl("abc").startsWith("data:image/jpeg;base64,"))
     }
