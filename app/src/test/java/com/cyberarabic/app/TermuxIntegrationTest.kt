@@ -21,7 +21,8 @@ class TermuxIntegrationTest {
 
     @Test fun shellSyntaxAndExtraArgumentsAreNeverAccepted() {
         listOf(
-            "ls; whoami",\n            "ls\\nwhoami",
+            "ls; whoami",
+            "ls\nwhoami",
             "ls && id",
             "ls /sdcard",
             "ls $(whoami)",
