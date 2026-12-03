@@ -56,7 +56,7 @@ fun CyberArabicApp(context: Context) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
     val scope = rememberCoroutineScope()
-    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات", "المراجعة", "التقدم")
+    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات", "المراجعة", "التقدم", "التدريب")
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(
@@ -81,7 +81,7 @@ fun CyberArabicApp(context: Context) {
                                 onClick = { tab = i },
                                 icon = {
                                     Icon(
-                                        listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment, Icons.Default.Refresh, Icons.Default.Dashboard)[i],
+                                        listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment, Icons.Default.Refresh, Icons.Default.Dashboard, Icons.Default.SportsEsports)[i],
                                         contentDescription = null
                                     )
                                 },
@@ -136,7 +136,7 @@ fun CyberArabicApp(context: Context) {
                 )
                 6 -> AssessmentHubScreen(context, Modifier.padding(padding))
                 7 -> AdaptiveReviewScreen(context, Modifier.padding(padding))
-                8 -> ProgressDashboardScreen(context, Modifier.padding(padding))
+                8 -> ProgressDashboardScreen(context, Modifier.padding(padding))\n                9 -> ScenarioTrainingScreen(context, Modifier.padding(padding))
             }
         }
     }
