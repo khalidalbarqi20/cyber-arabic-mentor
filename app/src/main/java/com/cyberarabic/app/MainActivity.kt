@@ -510,8 +510,31 @@ fun ToolLibraryScreen(modifier: Modifier = Modifier) {
 
 @Composable
 fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var analyzed by remember { mutableStateOf(false) }
+    var includeRawInput by remember { mutableStateOf(false) }
+    var exportStatus by remember { mutableStateOf("") }
     val result = remember(input, analyzed) { if (analyzed) ResultAnalyzer.analyze(input) else "" }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        if (uri == null) {
+            exportStatus = "تم إلغاء التصدير."
+        } else {
+            scope.launch {
+                val writeResult = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val report = IncidentReportFormatter.format(input, result, includeRawInput)
+                        context.contentResolver.openOutputStream(uri)?.use { stream ->
+                            stream.write(report.toByteArray(Charsets.UTF_8))
+                            stream.flush()
+                        } ?: error("تعذر فتح ملف التقرير")
+                    }
+                }
+                exportStatus = if (writeResult.isSuccess) "تم حفظ التقرير في الموقع الذي اخترته." else
+                    "تعذر حفظ التقرير: ${writeResult.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
+            }
+        }
+    }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
         Text("محلل مخرجات الطرفية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("الصق رسالة الخطأ أو ناتج الأداة. التحليل محلي داخل التطبيق ولا يرسل النص إلى خادم.")
@@ -523,6 +546,20 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
             Spacer(Modifier.height(10.dp))
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Text(result, Modifier.padding(14.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            Card {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("تصدير التقرير", fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = includeRawInput, onCheckedChange = { includeRawInput = it })
+                        Text("تضمين النص الأصلي (قد يحتوي عناوين IP وأسماء مستخدمين وبيانات حساسة)")
+                    }
+                    Button(onClick = { exportLauncher.launch("CyberArabic-Incident-Report.md") }) {
+                        Text("حفظ تقرير Markdown")
+                    }
+                    if (exportStatus.isNotBlank()) Text(exportStatus, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
