@@ -52,7 +52,7 @@ fun CyberArabicApp(context: Context) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
     val scope = rememberCoroutineScope()
-    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات")
+    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات", "المراجعة")
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(
@@ -69,18 +69,21 @@ fun CyberArabicApp(context: Context) {
             },
             bottomBar = {
                 NavigationBar {
-                    tabs.forEachIndexed { i, title ->
-                        NavigationBarItem(
-                            selected = tab == i,
-                            onClick = { tab = i },
-                            icon = {
-                                Icon(
-                                    listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment)[i],
-                                    contentDescription = null
-                                )
-                            },
-                            label = { Text(title) }
-                        )
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        tabs.forEachIndexed { i, title ->
+                            NavigationBarItem(
+                                modifier = Modifier.width(88.dp),
+                                selected = tab == i,
+                                onClick = { tab = i },
+                                icon = {
+                                    Icon(
+                                        listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment, Icons.Default.Refresh)[i],
+                                        contentDescription = null
+                                    )
+                                },
+                                label = { Text(title, maxLines = 1) }
+                            )
+                        }
                     }
                 }
             }
@@ -128,6 +131,7 @@ fun CyberArabicApp(context: Context) {
                     modifier = Modifier.padding(padding)
                 )
                 6 -> AssessmentHubScreen(context, Modifier.padding(padding))
+                7 -> AdaptiveReviewScreen(context, Modifier.padding(padding))
             }
         }
     }
