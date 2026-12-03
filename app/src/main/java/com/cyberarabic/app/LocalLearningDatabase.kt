@@ -49,7 +49,7 @@ internal class LocalLearningDatabase private constructor(context: Context) :
         try {
             val oldSources = context.getSharedPreferences(OLD_SOURCES_PREFS, Context.MODE_PRIVATE)
                 .getString(OLD_SOURCES_KEY, "[]") ?: "[]"
-            val sourceArray = JSONArray(oldSources)
+            val sourceArray = runCatching { JSONArray(oldSources) }.getOrElse { JSONArray() }
             for (i in 0 until sourceArray.length()) {
                 val item = sourceArray.optJSONObject(i) ?: continue
                 val type = runCatching { LearningSourceType.valueOf(item.optString("type")) }.getOrNull() ?: continue
@@ -70,7 +70,7 @@ internal class LocalLearningDatabase private constructor(context: Context) :
 
             val oldLinks = context.getSharedPreferences(OLD_LINKS_PREFS, Context.MODE_PRIVATE)
                 .getString(OLD_LINKS_KEY, "{}") ?: "{}"
-            val links = JSONObject(oldLinks)
+            val links = runCatching { JSONObject(oldLinks) }.getOrElse { JSONObject() }
             val keys = links.keys()
             while (keys.hasNext()) {
                 val target = keys.next()
