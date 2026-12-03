@@ -69,7 +69,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
     val scope = rememberCoroutineScope()
-    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات", "المراجعة", "التقدم", "التدريب", "الثغرات", "الحيل", "الألغاز", "المختبرات", "المسارات", "مصادر التعلم")
+    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات", "المراجعة", "التقدم", "التدريب", "الثغرات", "الحيل", "الألغاز", "المختبرات", "المسارات", "مصادر التعلم", "المشاريع الختامية")
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(
@@ -94,7 +94,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                                 onClick = { tab = i },
                                 icon = {
                                     Icon(
-                                        listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment, Icons.Default.Refresh, Icons.Default.Dashboard, Icons.Default.SportsEsports, Icons.Default.Security, Icons.Default.Lightbulb, Icons.Default.Extension, Icons.Default.Science, Icons.Default.Route, Icons.Default.FolderOpen)[i],
+                                        listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment, Icons.Default.Refresh, Icons.Default.Dashboard, Icons.Default.SportsEsports, Icons.Default.Security, Icons.Default.Lightbulb, Icons.Default.Extension, Icons.Default.Science, Icons.Default.Route, Icons.Default.FolderOpen, Icons.Default.Assignment)[i],
                                         contentDescription = null
                                     )
                                 },
@@ -157,6 +157,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                 13 -> PracticalLabsScreen(context, Modifier.padding(padding))
                 14 -> LearningPathwaysScreen(context, onOpenAcademy = { tab = 1 }, modifier = Modifier.padding(padding))
                 15 -> LearningSourcesScreen(context, Modifier.padding(padding), incomingShare, onShareConsumed)
+                16 -> CapstoneProjectsScreen(context, Modifier.padding(padding))
             }
         }
     }
