@@ -136,7 +136,8 @@ fun CyberArabicApp(context: Context) {
                 )
                 6 -> AssessmentHubScreen(context, Modifier.padding(padding))
                 7 -> AdaptiveReviewScreen(context, Modifier.padding(padding))
-                8 -> ProgressDashboardScreen(context, Modifier.padding(padding))\n                9 -> ScenarioTrainingScreen(context, Modifier.padding(padding))
+                8 -> ProgressDashboardScreen(context, Modifier.padding(padding))
+                9 -> ScenarioTrainingScreen(context, Modifier.padding(padding))
             }
         }
     }
