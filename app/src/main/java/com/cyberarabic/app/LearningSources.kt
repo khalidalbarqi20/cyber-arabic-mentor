@@ -181,9 +181,19 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
     val backupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: error("تعذر قراءة ملف النسخة الاحتياطية")
-                require(bytes.size <= 5 * 1024 * 1024) { "حجم النسخة الاحتياطية يتجاوز 5 ميجابايت" }
+                val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= 5 * 1024 * 1024) { "حجم النسخة الاحتياطية يتجاوز 5 ميجابايت" }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                } ?: error("تعذر قراءة ملف النسخة الاحتياطية")
                 val result = LearningSourcesBackup.decode(String(bytes, Charsets.UTF_8))
                 val existingIds = sources.map { it.id }.toSet()
                 val additions = result.sources.filterNot { it.id in existingIds }
