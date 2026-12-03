@@ -539,7 +539,7 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
         Text("محلل مخرجات الطرفية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("الصق رسالة الخطأ أو ناتج الأداة. التحليل محلي داخل التطبيق ولا يرسل النص إلى خادم.")
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = input, onValueChange = { onInput(it); analyzed = false }, modifier = Modifier.fillMaxWidth(), minLines = 5, label = { Text("مخرجات الطرفية أو رسالة الخطأ") })
+        OutlinedTextField(value = input, onValueChange = { onInput(it); analyzed = false; includeRawInput = false; exportStatus = "" }, modifier = Modifier.fillMaxWidth(), minLines = 5, label = { Text("مخرجات الطرفية أو رسالة الخطأ") })
         Spacer(Modifier.height(8.dp))
         Button(onClick = { analyzed = true }, enabled = input.isNotBlank()) { Text("حلّل النتيجة") }
         if (analyzed) {
@@ -565,7 +565,7 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
         Spacer(Modifier.height(8.dp))
         Text("أمثلة للأخطاء التي يتعرف عليها المحلل", fontWeight = FontWeight.Bold)
         listOf("bash: nmap: command not found", "curl: (7) Failed to connect: Connection refused", "ping: Temporary failure in name resolution", "Permission denied", "Network is unreachable", "Unable to locate package").forEach { sample ->
-            TextButton(onClick = { onInput(sample); analyzed = true }) { Text(sample) }
+            TextButton(onClick = { onInput(sample); analyzed = true; includeRawInput = false; exportStatus = "" }) { Text(sample) }
         }
         Text("التحليل مبني على أنماط معروفة، وليس تشخيصاً مؤكداً. احذف كلمات المرور ومفاتيح API والبيانات الخاصة قبل لصق السجلات.")
     }
