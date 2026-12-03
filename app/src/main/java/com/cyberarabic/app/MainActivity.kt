@@ -1,5 +1,6 @@
 package com.cyberarabic.app
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,28 +20,38 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+
+private const val PREFS = "cyber_arabic_settings"
+private const val DEFAULT_ENDPOINT = "http://127.0.0.1:8080/v1/chat/completions"
 
 data class ChatLine(val fromUser: Boolean, val text: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { CyberArabicApp() }
+        setContent { CyberArabicApp(applicationContext) }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CyberArabicApp() {
-    var tab by remember { mutableStateOf(0) }
-    var endpoint by remember { mutableStateOf("http://127.0.0.1:8080/v1/chat/completions") }
+fun CyberArabicApp(context: Context) {
+    val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    var tab by remember { mutableIntStateOf(0) }
+    var endpoint by remember { mutableStateOf(prefs.getString("endpoint", DEFAULT_ENDPOINT) ?: DEFAULT_ENDPOINT) }
     var input by remember { mutableStateOf("") }
-    var draftCommand by remember { mutableStateOf("ip addr") }
-    var approved by remember { mutableStateOf(false) }
-    var messages by remember { mutableStateOf(listOf(ChatLine(false, "أهلاً بك. أنا معلّمك للأمن السيبراني. اكتب هدفك أو الصق نتيجة أمر، وسأشرحها لك خطوة بخطوة."))) }
+    var draftCommand by remember { mutableStateOf("nmap -sV 127.0.0.1") }
+    var messages by remember {
+        mutableStateOf(
+            listOf(ChatLine(false, "أهلاً بك في سايبر عربي. اكتب سؤالك، أو الصق أمراً أو نتيجة أو رسالة خطأ لتحليلها."))
+        )
+    }
     var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
     val scope = rememberCoroutineScope()
     val tabs = listOf("المعلّم", "الأكاديمية", "مختبر الأوامر", "الإعدادات")
 
@@ -48,56 +59,106 @@ fun CyberArabicApp() {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Column { Text("سايبر عربي", fontWeight = FontWeight.Bold); Text("معلّم الأمن السيبراني", style = MaterialTheme.typography.labelSmall) } },
+                    title = {
+                        Column {
+                            Text("سايبر عربي", fontWeight = FontWeight.Bold)
+                            Text("معلّم الأمن السيبراني", style = MaterialTheme.typography.labelSmall)
+                        }
+                    },
                     actions = { Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.padding(16.dp)) }
                 )
             },
             bottomBar = {
                 NavigationBar {
                     tabs.forEachIndexed { i, title ->
-                        NavigationBarItem(selected = tab == i, onClick = { tab = i },
-                            icon = { Icon(listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Terminal, Icons.Default.Settings)[i], null) },
-                            label = { Text(title) })
+                        NavigationBarItem(
+                            selected = tab == i,
+                            onClick = { tab = i },
+                            icon = {
+                                Icon(
+                                    listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Terminal, Icons.Default.Settings)[i],
+                                    contentDescription = null
+                                )
+                            },
+                            label = { Text(title) }
+                        )
                     }
                 }
             }
         ) { padding ->
             when (tab) {
-                0 -> AssistantScreen(messages, input, { input = it }, busy, {
-                    val q = input.trim()
-                    if (q.isNotEmpty() && !busy) {
-                        messages = messages + ChatLine(true, q)
-                        input = ""; busy = true
-                        scope.launch {
-                            val answer = LocalTutor.answer(q, endpoint)
-                            messages = messages + ChatLine(false, answer)
-                            busy = false
+                0 -> AssistantScreen(
+                    messages, input, { input = it }, busy, status,
+                    onSend = {
+                        val q = input.trim()
+                        if (q.isNotEmpty() && !busy) {
+                            messages = messages + ChatLine(true, q)
+                            input = ""
+                            busy = true
+                            scope.launch {
+                                val result = CyberAssistant.answer(q, endpoint)
+                                messages = messages + ChatLine(false, result)
+                                status = if (result.startsWith("تعذر الاتصال")) "الخادم غير متصل" else "اكتمل الرد"
+                                busy = false
+                            }
                         }
-                    }
-                }, Modifier.padding(padding))
+                    },
+                    modifier = Modifier.padding(padding)
+                )
                 1 -> AcademyScreen(Modifier.padding(padding))
-                2 -> CommandLabScreen(draftCommand, { draftCommand = it }, approved, { approved = it }, Modifier.padding(padding))
-                else -> SettingsScreen(endpoint, { endpoint = it }, Modifier.padding(padding))
+                2 -> CommandLabScreen(draftCommand, { draftCommand = it }, Modifier.padding(padding))
+                else -> SettingsScreen(
+                    endpoint,
+                    onEndpoint = { endpoint = it },
+                    onSave = {
+                        prefs.edit().putString("endpoint", endpoint.trim()).apply()
+                        status = "تم حفظ عنوان الخادم على الجهاز"
+                    },
+                    onTest = {
+                        scope.launch {
+                            status = CyberAssistant.testEndpoint(endpoint)
+                        }
+                    },
+                    status = status,
+                    modifier = Modifier.padding(padding)
+                )
             }
         }
     }
 }
 
 @Composable
-fun AssistantScreen(messages: List<ChatLine>, input: String, onInput: (String) -> Unit, busy: Boolean, onSend: () -> Unit, modifier: Modifier = Modifier) {
+fun AssistantScreen(
+    messages: List<ChatLine>,
+    input: String,
+    onInput: (String) -> Unit,
+    busy: Boolean,
+    status: String,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(modifier.fillMaxSize().padding(12.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.padding(12.dp)) {
-                Text("طريقة العمل", fontWeight = FontWeight.Bold)
-                Text("1) اكتب هدفك  2) افهم الأمر  3) نفّذه بنفسك  4) أرسل النتيجة للتحليل")
+                Text("المعلّم الذكي", fontWeight = FontWeight.Bold)
+                Text("اسأل بالعربية، أو أرسل أمراً أو نتيجة فحص أو رسالة خطأ. يتطلب الرد التوليدي تشغيل خادم نموذج محلي.")
+                Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
         }
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.weight(1f), reverseLayout = false) {
             items(messages) { msg ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (msg.fromUser) Arrangement.Start else Arrangement.End) {
-                    Card(Modifier.fillMaxWidth(0.92f).padding(vertical = 4.dp),
-                        colors = CardDefaults.cardColors(containerColor = if (msg.fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (msg.fromUser) Arrangement.Start else Arrangement.End
+                ) {
+                    Card(
+                        Modifier.fillMaxWidth(0.94f).padding(vertical = 4.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (msg.fromUser) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
                         Text(msg.text, Modifier.padding(12.dp))
                     }
                 }
@@ -105,25 +166,33 @@ fun AssistantScreen(messages: List<ChatLine>, input: String, onInput: (String) -
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(input, onInput, Modifier.weight(1f), placeholder = { Text("اسأل أو الصق نتيجة أمر…") }, maxLines = 4)
-            IconButton(onClick = onSend, enabled = !busy) { Icon(Icons.Default.Send, "إرسال") }
+            OutlinedTextField(
+                value = input,
+                onValueChange = onInput,
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("اسأل أو الصق نتيجة أمر…") },
+                maxLines = 4
+            )
+            IconButton(onClick = onSend, enabled = !busy && input.isNotBlank()) {
+                Icon(Icons.Default.Send, contentDescription = "إرسال")
+            }
         }
-        Text("تحليل الصور وربط منتقي الصور قيد المرحلة التالية.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
     }
 }
 
 @Composable
 fun AcademyScreen(modifier: Modifier = Modifier) {
     val lessons = listOf(
-        "1. أساسيات Linux والطرفية" to "تعرف على الطرفية، المسارات، الملفات، الصلاحيات، وكيف تقرأ صفحة المساعدة.",
-        "2. الشبكات للمبتدئين" to "IP وMAC وDNS وTCP/UDP والمنافذ، مع أمثلة عملية على شبكتك.",
-        "3. فهم أدوات Kali" to "متى تستخدم nmap وcurl وdig، وما حدود كل أداة.",
-        "4. قراءة نتائج الفحص" to "تمييز open وclosed وfiltered، وفهم ما تثبته النتيجة وما لا تثبته.",
-        "5. مختبرات آمنة وCTF" to "تطبيق المفاهيم على أهداف تدريبية محلية أو مصرح بها فقط."
+        "1. أساسيات Linux والطرفية" to "المسارات والملفات والصلاحيات والأوامر الأساسية. جرّب pwd وls وwhoami.",
+        "2. أساسيات الشبكات" to "IPv4 وIPv6 وMAC وDNS وTCP/UDP والمنافذ وعناوين loopback.",
+        "3. أدوات الاستكشاف" to "مقدمة في nmap وcurl وdig وip مع الالتزام بالأهداف المملوكة أو المصرح بها.",
+        "4. قراءة نتائج الفحص" to "معاني open وclosed وfiltered، والفرق بين الملاحظة والاستنتاج.",
+        "5. أمن الأنظمة" to "التحديثات، أقل الصلاحيات، الجدران النارية، والسجلات.",
+        "6. مختبرات CTF" to "التدريب داخل مختبر محلي أو منصة مصرح بها، دون استهداف أنظمة الغير."
     )
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("مسارك التعليمي", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("من الصفر إلى التطبيق العملي — بالترتيب، دون افتراض معرفة مسبقة.")
+        Text("محتوى تأسيسي منظم. هذه ليست بعدُ منصة دروس تفاعلية كاملة.")
         Spacer(Modifier.height(12.dp))
         lessons.forEach { (title, desc) ->
             Card(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
@@ -131,7 +200,6 @@ fun AcademyScreen(modifier: Modifier = Modifier) {
                     Text(title, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     Text(desc)
-                    Text("محتوى تمهيدي — سيضاف شرح تفاعلي واختبار لكل درس.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                 }
             }
         }
@@ -139,20 +207,20 @@ fun AcademyScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun CommandLabScreen(command: String, onCommand: (String) -> Unit, approved: Boolean, onApproved: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun CommandLabScreen(command: String, onCommand: (String) -> Unit, modifier: Modifier = Modifier) {
+    val explanation = remember(command) { CommandExplainer.explain(command) }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("مختبر شرح الأوامر", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("هذه المرحلة تشرح الأمر ولا تنفذه تلقائياً.")
+        Text("تحليل تعليمي فقط؛ التطبيق لا ينفذ الأوامر.")
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(command, onCommand, Modifier.fillMaxWidth(), label = { Text("اكتب أمراً تريد فهمه") }, minLines = 2)
+        OutlinedTextField(
+            value = command,
+            onValueChange = onCommand,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("اكتب أمراً تريد فهمه") },
+            minLines = 2
+        )
         Spacer(Modifier.height(10.dp))
-        val explanation = when (command.trim()) {
-            "ip addr" -> "يعرض واجهات الشبكة وعناوين IP وحالة كل واجهة.\n\nip: أداة إدارة الشبكة.\naddr: اختصار address، ويطلب عرض عناوين الواجهات.\n\nلا يرسل هذا الأمر فحصاً إلى أجهزة أخرى؛ إنه يعرض معلومات جهازك."
-            "pwd" -> "يعرض مسار المجلد الحالي.\n\npwd = print working directory. أمر استعلامي لا يغير الملفات."
-            "ls" -> "يعرض محتويات المجلد الحالي.\n\nيمكن إضافة -l لعرض التفاصيل، و-a لإظهار الملفات المخفية."
-            "whoami" -> "يعرض اسم المستخدم الحالي الذي تعمل الجلسة بصلاحياته."
-            else -> "لم أضف شرحاً موثوقاً لهذا الأمر في النسخة الأولية. لا تنفذه قبل فهمه. أضفنا لاحقاً محلل أوامر يعتمد على قاعدة معرفة ونموذج محلي."
-        }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.padding(14.dp)) {
                 Text("الشرح", fontWeight = FontWeight.Bold)
@@ -161,45 +229,147 @@ fun CommandLabScreen(command: String, onCommand: (String) -> Unit, approved: Boo
             }
         }
         Spacer(Modifier.height(12.dp))
-        Card {
-            Column(Modifier.padding(12.dp)) {
-                Text("بوابة الموافقة", fontWeight = FontWeight.Bold)
-                Text("لا يوجد تنفيذ أو اتصال بـ Termux في هذه النسخة. عند إضافة التنفيذ، سيظهر الأمر ومصدره ومخاطره هنا قبل طلب الموافقة.")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(approved, onApproved)
-                    Text("فهمت أن الموافقة المستقبلية ستكون قبل التنفيذ")
-                }
-            }
+        Text("أمثلة للتجربة", fontWeight = FontWeight.Bold)
+        listOf("pwd", "ls -la", "ip addr", "whoami", "nmap -sV 127.0.0.1", "curl -I https://example.com", "dig example.com", "ping -c 4 127.0.0.1").forEach {
+            TextButton(onClick = { onCommand(it) }) { Text(it) }
         }
     }
 }
 
 @Composable
-fun SettingsScreen(endpoint: String, onEndpoint: (String) -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    endpoint: String,
+    onEndpoint: (String) -> Unit,
+    onSave: () -> Unit,
+    onTest: () -> Unit,
+    status: String,
+    modifier: Modifier = Modifier
+) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("الإعدادات والخصوصية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text("المحرك المحلي (اختياري)")
-        OutlinedTextField(endpoint, onEndpoint, Modifier.fillMaxWidth(), label = { Text("عنوان واجهة OpenAI-compatible المحلية") })
-        Text("مثال: llama.cpp server على 127.0.0.1:8080. لا يوجد مفتاح API ولا رسوم عند تشغيل النموذج محلياً. يجب أن يكون الخادم متاحاً من الجهاز.")
-        Spacer(Modifier.height(12.dp))
-        Text("الخصوصية: النسخة الحالية لا ترفع محادثاتك إلى خادم خارجي. عند تفعيل خادم محلي، تُرسل الرسائل إلى العنوان الذي تحدده.")
+        Text("عنوان خادم llama.cpp المتوافق مع OpenAI API")
+        OutlinedTextField(
+            value = endpoint,
+            onValueChange = onEndpoint,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("عنوان /v1/chat/completions") },
+            minLines = 2
+        )
+        Text("مثال على خادم يعمل على الجهاز نفسه: $DEFAULT_ENDPOINT")
         Spacer(Modifier.height(8.dp))
-        Text("تنبيه: لا تضع مفاتيح سرية في هذا التطبيق. لا توجد حالياً مزامنة سحابية أو تخزين دائم للمحادثات.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onSave) { Text("حفظ") }
+            OutlinedButton(onClick = onTest) { Text("اختبار الاتصال") }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("الحالة: $status")
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "الخصوصية: عند إرسال سؤال، يرسله التطبيق إلى عنوان الخادم الذي أدخلته. لا يوجد خادم سحابي افتراضي ولا مفتاح API مضمّن. لا تستخدم عنواناً عاماً غير موثوق ولا ترسل كلمات مرور أو مفاتيح خاصة."
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "مهم: يجب تشغيل llama.cpp server وتحميل نموذج محلي أولاً. وجود العنوان وحده لا يعني أن الذكاء الاصطناعي يعمل."
+        )
     }
 }
 
-object LocalTutor {
-    suspend fun answer(question: String, endpoint: String): String = withContext(Dispatchers.IO) {
-        val lower = question.lowercase()
-        val local = when {
-            "nmap" in lower -> "nmap أداة لاستكشاف الشبكات وفحص المنافذ. قبل استخدامها: حدد عنوان جهاز تملكه أو لديك تصريح بفحصه. مثال تعليمي على جهازك المحلي: nmap 127.0.0.1\n\nتفكيك المثال:\n• nmap: تشغيل أداة الفحص.\n• 127.0.0.1: عنوان loopback الذي يشير إلى جهازك نفسه.\n\nأرسل النتيجة وسأشرح الحالات التي تظهر. هذه إجابة تعليمية ثابتة في النسخة الأولية."
-            "ssh" in lower -> "SSH بروتوكول اتصال آمن بسطر الأوامر. المنفذ الافتراضي الشائع هو TCP/22، لكن يمكن تغييره. لا تشارك كلمات المرور أو المفاتيح الخاصة."
-            "dns" in lower -> "DNS نظام يحوّل أسماء النطاقات إلى سجلات مثل عناوين IP. أدوات مناسبة للتعلم: dig وnslookup."
-            "خطأ" in lower || "error" in lower -> "أرسل نص الخطأ كاملاً، مع الأمر الذي نفذته ونوع البيئة (Termux أم Kali). احذف كلمات المرور والمفاتيح والعناوين الحساسة."
-            else -> "هذه النسخة الأولية تعمل دون إنترنت بإجابات تعليمية محدودة. للحصول على إجابة أدق، اكتب الأمر كاملاً أو أرسل نص النتيجة. ربط نموذج محلي عبر llama.cpp سيضيف محادثة توليدية دون رسوم API."
+private object CommandExplainer {
+    fun explain(raw: String): String {
+        val value = raw.trim()
+        if (value.isBlank()) return "اكتب أمراً في الحقل لعرض شرحه."
+        val parts = value.split(Regex("\\s+"))
+        val cmd = parts.first().substringAfterLast("/")
+        val body = when (cmd) {
+            "pwd" -> "يعرض المسار الكامل للمجلد الحالي. لا يغيّر الملفات ولا يتصل بالشبكة."
+            "ls" -> "يعرض محتويات المجلد.\n-a: إظهار الملفات المخفية.\n-l: عرض التفاصيل مثل الصلاحيات والحجم والمالك.\n-h: أحجام مقروءة للبشر."
+            "whoami" -> "يعرض اسم المستخدم الفعلي للجلسة الحالية، ويساعدك على معرفة سياق الصلاحيات."
+            "ip" -> "أداة لإظهار وإدارة إعدادات الشبكة.\naddr أو a: عرض عناوين واجهات الشبكة.\nlink: عرض حالة واجهات الشبكة.\nroute: عرض جدول التوجيه."
+            "ifconfig" -> "أداة قديمة لعرض/ضبط واجهات الشبكة. في الأنظمة الحديثة يفضّل غالباً ip addr."
+            "ping" -> "يرسل رسائل ICMP Echo لقياس إمكانية الوصول وزمن الاستجابة.\n-c N: عدد المحاولات في كثير من نسخ Linux.\nلا يثبت نجاح ping أن كل خدمات الجهاز متاحة."
+            "nmap" -> "أداة لاكتشاف الأجهزة والخدمات والمنافذ ضمن نطاق مصرح به فقط.\n-sV: محاولة تحديد إصدارات الخدمات.\n-sT: فحص TCP connect.\n-p PORT: تحديد منفذ أو نطاق منافذ.\n-Pn: تجاوز اكتشاف المضيف والتعامل معه كأنه متاح.\n127.0.0.1: جهازك المحلي نفسه.\nتنبيه: لا تفحص عناوين أو شبكات لا تملكها أو لا تملك تصريحاً صريحاً لفحصها."
+            "curl" -> "أداة لإرسال طلبات إلى عناوين URL ونقل البيانات.\n-I: طلب ترويسات HTTP فقط.\n-L: اتباع إعادة التوجيه.\n-v: عرض تفاصيل الاتصال؛ انتبه فقد تظهر معلومات حساسة."
+            "dig" -> "أداة للاستعلام عن DNS.\nيمكن تحديد نوع السجل مثل A أو AAAA أو MX أو TXT.\nمثال: dig example.com A."
+            "nslookup" -> "أداة استعلام DNS؛ تعرض إجابة خادم DNS عن اسم أو سجل."
+            "cat" -> "يطبع محتوى ملف نصي إلى الطرفية. لا تستخدمه لعرض ملفات أسرار أو مفاتيح خاصة في محادثات عامة."
+            "grep" -> "يبحث عن نص يطابق نمطاً داخل مدخل أو ملفات.\n-i: تجاهل حالة الأحرف.\n-n: إظهار أرقام الأسطر.\n-r: بحث متكرر داخل المجلدات."
+            "find" -> "يبحث عن ملفات ومجلدات وفق شروط مثل الاسم والنوع والمسار. افهم مسار البحث قبل استخدام -delete."
+            "chmod" -> "يغيّر صلاحيات الملفات. التغيير الخاطئ قد يفتح ملفات حساسة أو يعطّل تطبيقات؛ تجنب chmod 777."
+            "sudo" -> "يشغّل أمراً بصلاحيات مرتفعة إذا كان مسموحاً. لا تستخدمه إلا عند فهم الأمر ومصدره."
+            "ssh" -> "يفتح جلسة اتصال آمنة بجهاز بعيد. تحقق من هوية الخادم ولا تشارك المفتاح الخاص أو كلمة المرور."
+            "apt" -> "مدير حزم في Debian/Ubuntu. update يحدّث فهارس الحزم، وinstall يثبت حزمة. راجع مصدر المستودع قبل التثبيت."
+            else -> "لا توجد قاعدة شرح مدمجة لهذا الأمر بعد.\nالأمر المكتشف: $cmd\nالمعاملات: ${parts.drop(1).joinToString(" ").ifBlank { "لا توجد" }}\nلا تنفذه قبل معرفة مصدره وتأثيره. أرسل الأمر إلى تبويب المعلّم بعد تشغيل خادم النموذج للحصول على شرح توليدي."
         }
-        // Deliberately no network request in this MVP: no data leaves the device.
-        local
+        return "الأمر:\n$value\n\nماذا يفعل؟\n$body\n\nتفكيك المدخل:\n• اسم الأمر: $cmd\n• بقية المدخل: ${parts.drop(1).joinToString(" ").ifBlank { "لا توجد معاملات ظاهرة" }}\n\nملاحظة: هذا تحليل أولي مبني على اسم الأمر والمعاملات الشائعة، وليس تحققاً من بيئة التنفيذ أو إصدار الأداة."
+    }
+}
+
+private object CyberAssistant {
+    suspend fun answer(question: String, endpoint: String): String = withContext(Dispatchers.IO) {
+        try {
+            val url = URL(endpoint.trim())
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 7000
+                readTimeout = 60000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            val systemPrompt = """
+                أنت معلّم أمن سيبراني عربي دقيق. أجب بالعربية الواضحة خطوة بخطوة.
+                اشرح الأوامر ومعاملاتها ومخرجاتها والأخطاء. لا تدّع تنفيذ أو فحص شيء.
+                اقتصر على التعلم والدفاع والأنظمة المملوكة أو المصرح بها.
+                إذا كان الطلب خطراً أو يستهدف طرفاً دون تصريح، ارفض الجزء الضار وقدم بديلاً آمناً.
+                لا تطلب كلمات مرور أو مفاتيح خاصة أو بيانات شخصية.
+                ميّز بين المعلومة المؤكدة والاحتمال، واطلب تفاصيل البيئة عند الحاجة.
+            """.trimIndent()
+            val payload = JSONObject().apply {
+                put("model", "local-model")
+                put("messages", JSONArray().apply {
+                    put(JSONObject().put("role", "system").put("content", systemPrompt))
+                    put(JSONObject().put("role", "user").put("content", question))
+                })
+                put("temperature", 0.3)
+                put("max_tokens", 1200)
+                put("stream", false)
+            }
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream.bufferedReader().use { it.readText() }
+            connection.disconnect()
+            if (code !in 200..299) {
+                "تعذر الاتصال: الخادم أعاد HTTP $code.\nتفاصيل الخادم: ${response.take(1200)}\nتحقق من تشغيل llama.cpp وصحة المسار."
+            } else {
+                val json = JSONObject(response)
+                json.optJSONArray("choices")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("message")
+                    ?.optString("content")
+                    ?.takeIf { !it.isNullOrBlank() }
+                    ?: "اتصل الخادم لكنه أعاد استجابة لا تطابق تنسيق OpenAI Chat Completions."
+            }
+        } catch (e: Exception) {
+            "تعذر الاتصال بالخادم المحلي.\nالسبب: ${e.message ?: e.javaClass.simpleName}\n\nتحقق من تشغيل llama.cpp server، والمنفذ، والمسار /v1/chat/completions. إذا كان الخادم على جهاز آخر، استخدم عنوان IP المحلي لذلك الجهاز بدلاً من 127.0.0.1."
+        }
+    }
+
+    suspend fun testEndpoint(endpoint: String): String = withContext(Dispatchers.IO) {
+        try {
+            val base = endpoint.trim().substringBeforeLast("/chat/completions").trimEnd('/')
+            val url = URL("$base/models")
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5000
+                readTimeout = 5000
+            }
+            val code = connection.responseCode
+            connection.disconnect()
+            if (code in 200..299) "الاتصال ناجح: الخادم يستجيب HTTP $code."
+            else "الخادم موجود لكنه أعاد HTTP $code. تحقق من توافق المسار."
+        } catch (e: Exception) {
+            "فشل الاختبار: ${e.message ?: e.javaClass.simpleName}"
+        }
     }
 }
