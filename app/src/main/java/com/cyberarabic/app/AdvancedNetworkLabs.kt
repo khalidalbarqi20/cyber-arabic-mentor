@@ -154,6 +154,7 @@ fun AdvancedNetworkLabsScreen(context: Context, modifier: Modifier = Modifier) {
                     Text("أول مضيف: ${subnetResult?.firstHost ?: "لا يوجد نطاق مضيف تقليدي"}")
                     Text("آخر مضيف: ${subnetResult?.lastHost ?: "لا يوجد نطاق مضيف تقليدي"}")
                     Text("عدد المضيفين التقليدي القابل للاستخدام: ${subnetResult?.usableHosts}")
+                    Text("ملاحظة: /31 له استخدام خاص لوصلات point-to-point وفق RFC 3021؛ الحاسبة تعرض عدد المضيفين وفق التقسيم التقليدي.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                 }
             }
         }
