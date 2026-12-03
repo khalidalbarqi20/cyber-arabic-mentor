@@ -21,6 +21,21 @@ internal data class LearningPathway(
 
 internal object LearningPathwayCatalog {
     val pathways = listOf(
+        LearningPathway("path-computing", "أساسيات الحاسب والأنظمة", "أساسيات الحاسب والأنظمة",
+            "ابدأ من مكونات الحاسب ونظام التشغيل والذاكرة والعمليات والعزل والإقلاع وتحليل الأعطال.",
+            emptyList()),
+        LearningPathway("path-protocols", "بروتوكولات الشبكات", "بروتوكولات الشبكات",
+            "افهم الطبقات وعناوين IP وTCP/UDP وDNS وDHCP وTLS والتوجيه وتصميم ضوابط الشبكة.",
+            listOf("comp-1", "comp-2")),
+        LearningPathway("path-crypto", "التشفير وإدارة المفاتيح", "التشفير وإدارة المفاتيح",
+            "تعلم الفرق بين التشفير والهاش والترميز، ثم إدارة المفاتيح والتوقيع ودورة الحياة.",
+            listOf("comp-1", "comp-2", "netproto-1", "netproto-2")),
+        LearningPathway("path-programming", "البرمجة الآمنة", "البرمجة الآمنة",
+            "ابنِ أساس البرمجة والتحقق من المدخلات ومعالجة الأخطاء ومراجعة الشيفرة ونمذجة التهديدات.",
+            listOf("comp-1", "comp-2")),
+        LearningPathway("path-databases", "قواعد البيانات", "قواعد البيانات",
+            "تعلم SQL والعلاقات والمعاملات والصلاحيات ومنع الحقن وحماية البيانات والتعافي.",
+            listOf("comp-1", "comp-2", "prog-1", "prog-2")),
         LearningPathway("path-network", "أساسيات الشبكات والواي فاي", "الشبكات والواي فاي",
             "ابدأ بفهم الاتصال المحلي والبوابة وDNS وأمن الشبكات اللاسلكية وتشخيص الأعطال.",
             emptyList()),
