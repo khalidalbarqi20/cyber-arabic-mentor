@@ -46,7 +46,7 @@ internal object ResultAnalyzer {
             DiagnosticFinding("المنفذ مفلتر", "احتمال متوسط", "لم تستطع الأداة تحديد ما إذا كان المنفذ مفتوحاً أو مغلقاً بسبب ترشيح أو عدم استجابة.", "راجع الجدار الناري وسياسة الشبكة ونوع الفحص والوقت.", "اعتبر النتيجة غير حاسمة؛ لا تصنف المنفذ مفتوحاً أو مغلقاً."))
         add(Regex("syntax error|unexpected token|invalid argument|unknown option", RegexOption.IGNORE_CASE),
             DiagnosticFinding("خطأ في صياغة الأمر أو الخيار", "احتمال مرتفع", "قد يكون الخيار غير مدعوم في إصدار الأداة أو ترتيب المعاملات غير صحيح.", "اعرض إصدار الأداة ثم راجع --help أو man، وقارن الصياغة بمثال موثوق.", "صحح الصياغة تدريجياً ولا تنسخ أمراً غير مفهوم."))
-        val structured = analyzeStructuredOutput(text)
+        val structured = IncidentTimelineAnalyzer.analyze(text) ?: analyzeStructuredOutput(text)
         if (structured != null) {
             return buildString {
                 append(structured)

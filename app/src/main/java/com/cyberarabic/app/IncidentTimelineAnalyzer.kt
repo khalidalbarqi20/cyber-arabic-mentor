@@ -1,0 +1,132 @@
+package com.cyberarabic.app
+
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import org.json.JSONArray
+import org.json.JSONObject
+
+private data class IncidentTimelineEvent(
+    val timestamp: Long,
+    val source: String,
+    val description: String,
+    val indicators: Set<String>
+)
+
+internal object IncidentTimelineAnalyzer {
+    fun analyze(text: String): String? {
+        val events = (
+            windowsEvents(text) + suricataEvents(text) + auditdEvents(text)
+        ).sortedBy { it.timestamp }.takeLast(100)
+        if (events.size < 2) return null
+        val indicatorCounts = events.flatMap { it.indicators }.groupingBy { it }.eachCount()
+        val repeatedIndicators = indicatorCounts.filterValues { it > 1 }.keys
+        val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        return buildString {
+            append("خط زمني محلي للأحداث الأمنية")
+            append("\nالأحداث المرتبة زمنياً: " + events.size)
+            append("\nمن: " + formatter.format(Date(events.first().timestamp)))
+            append("\nإلى: " + formatter.format(Date(events.last().timestamp)))
+            append("\nالمصادر: " + events.map { it.source }.distinct().joinToString("، "))
+            events.forEach { event ->
+                append("\n• " + formatter.format(Date(event.timestamp)) + " | " + event.source + " | " + event.description)
+                if (event.indicators.isNotEmpty()) append(" | مؤشرات: " + event.indicators.joinToString(", "))
+            }
+            if (repeatedIndicators.isNotEmpty()) {
+                append("\nمؤشرات مشتركة ظهرت في أكثر من سجل: " + repeatedIndicators.joinToString("، "))
+            }
+            append("\nالتفسير: ترتيب الأحداث أو اشتراكها في عنوان IP لا يثبت أنها جزء من حادث واحد أو أن أحدها سبب الآخر.")
+            append("\nالخطوة التالية: تحقق من فرق التوقيت ومزامنة الساعات وهوية الأصل والمستخدم، ثم راجع السجلات الأصلية قبل بناء فرضية الحادث.")
+            append("\nتنبيه خصوصية: قد يحتوي الخط الزمني على عناوين IP وأسماء أنظمة وتواقيع أمنية؛ احجبها قبل المشاركة.")
+        }
+    }
+
+    private fun windowsEvents(text: String): List<IncidentTimelineEvent> {
+        val blocks = Regex("""(?is)<Event\b.*?</Event>""").findAll(text).map { it.value }.toList()
+        return blocks.mapNotNull { block ->
+            val timestampText = Regex("""(?is)<TimeCreated[^>]*SystemTime=["']([^"']+)["']""")
+                .find(block)?.groupValues?.get(1) ?: return@mapNotNull null
+            val timestamp = parseIsoTimestamp(timestampText) ?: return@mapNotNull null
+            val eventId = Regex("""(?is)<EventID>\s*(\d+)\s*</EventID>""")
+                .find(block)?.groupValues?.get(1) ?: "غير معروف"
+            val provider = Regex("""(?is)<Provider[^>]*Name=["']([^"']+)["']""")
+                .find(block)?.groupValues?.get(1) ?: "Windows Event"
+            val indicators = Regex("""(?is)<Data\s+Name=["'](?:IpAddress|SourceIp|Source Network Address)["']>(.*?)</Data>""")
+                .findAll(block).map { it.groupValues[1].trim() }.filter { it.isNotBlank() }.toSet()
+            IncidentTimelineEvent(timestamp, "Windows", "Event ID " + eventId + " (" + provider + ")", indicators)
+        }
+    }
+
+    private fun suricataEvents(text: String): List<IncidentTimelineEvent> {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val objects = if (trimmed.startsWith("[")) {
+            runCatching { JSONArray(trimmed) }.getOrNull()?.let { array ->
+                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+            }.orEmpty()
+        } else {
+            val jsonLines = trimmed.lineSequence().map { it.trim() }
+                .filter { it.startsWith("{") && it.endsWith("}") }
+                .toList()
+            if (jsonLines.isNotEmpty()) {
+                jsonLines.mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
+            } else {
+                runCatching { JSONObject(trimmed) }.getOrNull()?.let { listOf(it) }.orEmpty()
+            }
+        }
+        return objects.filter { it.optString("event_type") == "alert" }.mapNotNull { item ->
+            val timestamp = parseIsoTimestamp(item.optString("timestamp")) ?: return@mapNotNull null
+            val alert = item.optJSONObject("alert") ?: JSONObject()
+            val signature = alert.optString("signature", "تنبيه بلا توقيع")
+            val severity = alert.optInt("severity", 0)
+            val source = item.optString("src_ip", "")
+            val destination = item.optString("dest_ip", "")
+            val indicators = listOf(source, destination).filter { it.isNotBlank() }.toSet()
+            IncidentTimelineEvent(
+                timestamp,
+                "Suricata",
+                "تنبيه " + signature + " (severity " + severity + ")",
+                indicators
+            )
+        }
+    }
+
+    private fun auditdEvents(text: String): List<IncidentTimelineEvent> {
+        val grouped = text.lineSequence().mapNotNull { line ->
+            val match = Regex("""audit\((\d{10})(?:\.(\d+))?:(\d+)\)""").find(line) ?: return@mapNotNull null
+            val seconds = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+            val fraction = match.groupValues[2].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
+            val serial = match.groupValues[3]
+            val type = Regex("""\btype=(\w+)""").find(line)?.groupValues?.get(1) ?: "AUDIT"
+            val address = Regex("""\baddr=([0-9a-fA-F:.]+)""").find(line)?.groupValues?.get(1)
+            Triple(seconds * 1000L + fraction, serial, type to address)
+        }.groupBy { it.first to it.second }
+        return grouped.map { (key, records) ->
+            val types = records.map { it.third.first }.distinct()
+            val indicators = records.mapNotNull { it.third.second }.toSet()
+            IncidentTimelineEvent(key.first, "Linux auditd", "serial " + key.second + " — " + types.joinToString("/"), indicators)
+        }
+    }
+
+    private fun parseIsoTimestamp(value: String): Long? {
+        if (value.isBlank()) return null
+        val normalized = value.replace(Regex("""\.(\d{3})\d+(?=Z|[+-]\d{2}:?\d{2}$)"""), ".$1")
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+            "yyyy-MM-dd'T'HH:mm:ssX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+            "yyyy-MM-dd'T'HH:mm:ssZ"
+        )
+        return patterns.firstNotNullOfOrNull { pattern ->
+            runCatching {
+                SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                    isLenient = false
+                }.parse(normalized)?.time
+            }.getOrNull()
+        }
+    }
+}
