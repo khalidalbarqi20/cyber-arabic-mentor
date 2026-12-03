@@ -70,7 +70,7 @@ internal object ShellCommandParser {
                     }
                     c == '"' -> quote = null
                     c == '$' -> {
-                        warnings += "توسعة متغير أو أمر داخل اقتباس مزدوج؛ لم تُقيّم"
+                        warnings += "توسعة متغيرات أو أوامر داخل اقتباس مزدوج؛ لم تُقيّم"
                         token.append(c)
                     }
                     else -> token.append(c)
