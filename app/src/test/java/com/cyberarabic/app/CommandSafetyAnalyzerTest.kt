@@ -53,6 +53,19 @@ class CommandSafetyAnalyzerTest {
         assertEquals(CommandRisk.NETWORK_DIAGNOSTIC, result.risk)
         assertTrue(result.handoffAllowed)
     }
+    @Test fun blockedCommandInsideCompoundLineBlocksTheWholeHandoff() {
+        val result = CommandSafetyAnalyzer.analyze("ls && rm -rf test")
+        assertEquals(CommandRisk.BLOCKED, result.risk)
+        assertEquals("rm", result.executable)
+        assertFalse(result.handoffAllowed)
+    }
+
+    @Test fun commandSubstitutionRequiresReviewAndCannotBeHandedOff() {
+        val result = CommandSafetyAnalyzer.analyze("echo $(whoami)")
+        assertEquals(CommandRisk.REQUIRES_REVIEW, result.risk)
+        assertFalse(result.handoffAllowed)
+    }
+
     @Test fun emptyInputIsBlocked() {
         assertEquals(CommandRisk.BLOCKED, CommandSafetyAnalyzer.analyze("  ").risk)
     }

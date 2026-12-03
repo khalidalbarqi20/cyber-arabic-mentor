@@ -1,36 +1,38 @@
 package com.cyberarabic.app
 
-/** محلل تعليمي ساكن، لا يشغّل الأوامر. */
+/** محلل تعليمي ساكن، لا يشغّل الأوامر ولا يقيّم توسعات shell. */
 internal object CommandAnalyzer {
     fun explain(raw: String): String {
         val input = raw.trim()
         if (input.isEmpty()) return "اكتب أمراً لعرض تحليله."
-        return split(input).mapIndexed { index, part ->
-            if (part.startsWith("↳")) part else analyze(part, index + 1)
-        }.joinToString("\n\n━━━━━━━━━━━━━━━━━━━━\n\n") +
-            "\n\nحدود التحليل: لا ينفّذ الأوامر ولا يتحقق من إصدار الأدوات أو بيئتك. راجع --help أو man قبل التنفيذ."
-    }
-    private fun split(s: String): List<String> {
-        val out = mutableListOf<String>(); val b = StringBuilder()
-        var quote: Char? = null; var i = 0
-        while (i < s.length) {
-            val c = s[i]
-            if (quote != null) { b.append(c); if (c == quote) quote = null; i++; continue }
-            if (c == '\'' || c == '"') { quote = c; b.append(c); i++; continue }
-            val op = listOf("&&", "||", "|", ";", ">>", ">", "<").firstOrNull { s.startsWith(it, i) }
-            if (op != null || c == '\n') {
-                if (b.isNotBlank()) out += b.toString().trim()
-                b.clear()
-                if (op != null) { out += "↳ عامل ربط/إعادة توجيه: $op"; i += op.length } else i++
-            } else { b.append(c); i++ }
+        val parsed = ShellCommandParser.parse(input)
+        val sections = parsed.segments.mapIndexed { index, segment ->
+            val previous = parsed.operators.getOrNull(index - 1)
+            if (previous in setOf(">", ">>", ">|", ">&", "<", "<<", "<<<", "<&")) {
+                "وجهة/مدخل إعادة توجيه بعد العامل $previous: ${segment.tokens.joinToString(" ")}"
+            } else {
+                analyze(segment, index + 1)
+            }
+        }.filter { it.isNotBlank() }
+        return buildString {
+            append(sections.joinToString("\n\n━━━━━━━━━━━━━━━━━━━━\n\n"))
+            if (parsed.operators.isNotEmpty()) {
+                append("\n\nعوامل الربط وإعادة التوجيه: ")
+                append(parsed.operators.joinToString("، ") { if (it == "\n") "سطر جديد" else it })
+            }
+            if (parsed.warnings.isNotEmpty()) {
+                append("\n\nتنبيهات التحليل المعجمي:")
+                parsed.warnings.forEach { append("\n• $it") }
+            }
+            append("\n\nحدود التحليل: هذا تحليل معجمي تعليمي محافظ، وليس مفسّر Bash/POSIX كاملاً. لا ينفّذ الأوامر ولا يوسّع المتغيرات أو substitutions ولا يحسم جميع قواعد shell. راجع --help أو man قبل التنفيذ.")
         }
-        if (b.isNotBlank()) out += b.toString().trim()
-        return out
     }
-    private fun analyze(s: String, n: Int): String {
-        val t = s.split(Regex("\\s+")).filter { it.isNotBlank() }
-        if (t.isEmpty()) return "لا يوجد أمر."
-        val cmd = t[0].substringAfterLast('/'); val args = t.drop(1)
+
+    private fun analyze(segment: ShellCommandSegment, n: Int): String {
+        val t = segment.tokens
+        if (t.isEmpty()) return ""
+        val cmd = t[0].substringAfterLast('/').lowercase()
+        val args = t.drop(1)
         val meaning = when (cmd) {
             "pwd" -> "يعرض المسار الحالي."
             "ls" -> "يعرض محتويات المجلد."
@@ -64,13 +66,14 @@ internal object CommandAnalyzer {
         }
         val options = args.filter { it.startsWith("-") }
         val values = args.filterNot { it.startsWith("-") }
-        val details = options.map { option -> "• " + option + ": " + optionHelp(cmd, option) }
+        val details = options.map { option -> "• $option: ${optionHelp(cmd, option)}" }
         return buildString {
-            append("الجزء $n\nالأمر: $cmd\nالنص: $s\n\nالوظيفة: $meaning")
+            append("الجزء $n\nالأمر: $cmd\nالنص: ${segment.raw}\n\nالوظيفة: $meaning")
             if (details.isNotEmpty()) append("\n\nالخيارات:\n" + details.joinToString("\n"))
             if (values.isNotEmpty()) append("\n\nالقيم/المعاملات: " + values.joinToString("، "))
         }
     }
+
     private fun optionHelp(cmd: String, opt: String): String {
         val key = opt.substringBefore('=')
         return when (cmd) {
