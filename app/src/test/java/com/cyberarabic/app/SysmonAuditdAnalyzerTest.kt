@@ -30,7 +30,7 @@ class SysmonAuditdAnalyzerTest {
             type=AVC msg=audit(1700000004.001:104): avc: denied { read } for pid=500 comm="cat"
         """.trimIndent()
 
-        val result = ResultAnalyzer.analyze(output)
+        val result = SecurityLogAnalyzer.analyze(output) ?: error("Expected auditd analysis")
         assertTrue(result.contains("تحليل سجلات Linux auditd"))
         assertTrue(result.contains("USER_AUTH: 1"))
         assertTrue(result.contains("EXECVE: 1"))
