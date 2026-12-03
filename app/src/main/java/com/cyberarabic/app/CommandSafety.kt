@@ -12,9 +12,9 @@ internal data class CommandSafetyReport(
 )
 
 internal object CommandSafetyAnalyzer {
-    private val readOnlyCommands = setOf("pwd", "ls", "whoami", "id", "uname", "date", "df", "du", "free", "uptime", "cat", "head", "tail", "wc", "grep", "which", "type", "env", "printenv", "stat", "file")
+    private val readOnlyCommands = setOf("pwd", "ls", "whoami", "id", "uname", "date", "df", "du", "free", "uptime", "wc", "which", "type", "env", "printenv", "stat", "file")
     private val networkDiagnostics = setOf("ip", "ping", "dig", "nslookup", "traceroute", "tracepath")
-    private val reviewCommands = setOf("nmap", "curl", "wget", "ssh", "scp", "sftp", "git", "apt", "pkg", "pip", "python", "python3", "tar", "find", "chmod", "chown", "mkdir", "cp", "mv", "touch", "tee", "systemctl", "service")
+    private val reviewCommands = setOf("nmap", "curl", "wget", "ssh", "scp", "sftp", "git", "apt", "pkg", "pip", "python", "python3", "tar", "find", "cat", "head", "tail", "grep", "chmod", "chown", "mkdir", "cp", "mv", "touch", "tee", "systemctl", "service")
     private val blockedCommands = setOf("rm", "rmdir", "dd", "mkfs", "fdisk", "parted", "wipefs", "shutdown", "reboot", "poweroff", "kill", "killall", "pkill", "su", "sudo", "mount", "umount", "iptables", "nft")
 
     fun analyze(raw: String): CommandSafetyReport {
