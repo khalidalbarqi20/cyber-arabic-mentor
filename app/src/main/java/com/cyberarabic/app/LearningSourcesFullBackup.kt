@@ -14,6 +14,8 @@ import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal data class LearningSourcesFullRestore(
     val sources: List<LearningSource>,
@@ -36,12 +38,13 @@ internal object LearningSourcesFullBackup {
     private const val MAX_TOTAL_MEDIA_BYTES = 500L * 1024 * 1024
     private const val MEDIA_ENTRY_PATTERN = "media/[A-Za-z0-9._-]{1,160}"
 
-    fun export(
+    suspend fun export(
         context: Context,
         sources: List<LearningSource>,
         links: Map<String, List<String>>,
         output: OutputStream
     ) {
+        val coroutineContext = currentCoroutineContext()
         require(sources.size <= MAX_SOURCES) { "عدد المصادر يتجاوز 2000" }
         require(links.values.sumOf { it.size } <= MAX_LINKS) { "عدد ارتباطات المصادر يتجاوز الحد المسموح" }
         val manifestSources = JSONArray()
@@ -49,6 +52,7 @@ internal object LearningSourcesFullBackup {
         var totalMediaBytes = 0L
         try {
             sources.forEach { source ->
+                coroutineContext.ensureActive()
                 val row = JSONObject().apply {
                     put("id", source.id)
                     put("type", source.type.name)
@@ -72,6 +76,7 @@ internal object LearningSourcesFullBackup {
                     input.use { stream ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
+                            coroutineContext.ensureActive()
                             val count = stream.read(buffer)
                             if (count < 0) break
                             itemBytes += count
@@ -119,6 +124,7 @@ internal object LearningSourcesFullBackup {
         existingSources: List<LearningSource>,
         existingLinks: Map<String, List<String>>
     ): LearningSourcesFullRestore {
+        val coroutineContext = currentCoroutineContext()
         val staging = File(context.cacheDir, "learning-restore-${UUID.randomUUID()}").apply {
             check(mkdirs()) { "تعذر إنشاء مساحة مؤقتة للاستيراد" }
         }
@@ -130,6 +136,7 @@ internal object LearningSourcesFullBackup {
             ZipInputStream(input.buffered()).use { zip ->
                 var entries = 0
                 while (true) {
+                    coroutineContext.ensureActive()
                     val entry = zip.nextEntry ?: break
                     entries++
                     require(entries <= MAX_SOURCES + 1) { "ملف النسخة يحتوي عناصر أكثر من المسموح" }
@@ -140,6 +147,7 @@ internal object LearningSourcesFullBackup {
                             val output = ByteArrayOutputStream()
                             val buffer = ByteArray(8192)
                             while (true) {
+                                coroutineContext.ensureActive()
                                 val count = zip.read(buffer)
                                 if (count < 0) break
                                 require(output.size() + count <= MAX_MANIFEST_BYTES) { "ملف manifest أكبر من 10 ميجابايت" }
@@ -155,6 +163,7 @@ internal object LearningSourcesFullBackup {
                             FileOutputStream(destination).use { output ->
                                 val buffer = ByteArray(64 * 1024)
                                 while (true) {
+                                    coroutineContext.ensureActive()
                                     val count = zip.read(buffer)
                                     if (count < 0) break
                                     itemBytes += count
