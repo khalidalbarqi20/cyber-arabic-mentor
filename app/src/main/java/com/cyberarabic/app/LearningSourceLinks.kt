@@ -46,6 +46,11 @@ internal object LearningSourceLinksStore {
         save(context, links)
     }
 
+    fun removeSource(context: Context, sourceId: String) {
+        val links = load(context).mapValues { (_, ids) -> ids.filterNot { it == sourceId } }.filterValues { it.isNotEmpty() }
+        save(context, links)
+    }
+
     private fun save(context: Context, links: Map<String, List<String>>) {
         val json = JSONObject()
         links.forEach { (key, ids) -> json.put(key, JSONArray(ids)) }
