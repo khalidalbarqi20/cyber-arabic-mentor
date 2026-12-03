@@ -21,9 +21,9 @@ internal object LearningMediaFiles {
     fun isManaged(uriString: String): Boolean =
         runCatching { Uri.parse(uriString).authority == AUTHORITY }.getOrDefault(false)
 
-    suspend fun copyIntoPrivateStorage(context: Context, source: Uri, mimeType: String): String =
-        storageMutex.withLock {
-            val coroutineContext = currentCoroutineContext()
+    suspend fun copyIntoPrivateStorage(context: Context, source: Uri, mimeType: String): String {
+        val coroutineContext = currentCoroutineContext()
+        return storageMutex.withLock {
             val isImage = mimeType.startsWith("image/")
             require(isImage || mimeType.startsWith("video/")) { "نوع وسائط غير مدعوم" }
             val limit = if (isImage) MAX_IMAGE_BYTES else MAX_VIDEO_BYTES
@@ -58,10 +58,11 @@ internal object LearningMediaFiles {
                 throw error
             }
         }
+    }
 
-    suspend fun copyFileIntoPrivateStorage(context: Context, source: File, mimeType: String): String =
-        storageMutex.withLock {
-            val coroutineContext = currentCoroutineContext()
+    suspend fun copyFileIntoPrivateStorage(context: Context, source: File, mimeType: String): String {
+        val coroutineContext = currentCoroutineContext()
+        return storageMutex.withLock {
             val isImage = mimeType.startsWith("image/")
             require(isImage || mimeType.startsWith("video/")) { "نوع مرفق غير مدعوم" }
             val limit = if (isImage) MAX_IMAGE_BYTES else MAX_VIDEO_BYTES
@@ -95,6 +96,7 @@ internal object LearningMediaFiles {
                 throw error
             }
         }
+    }
 
     fun usedBytes(context: Context): Long =
         File(context.filesDir, "learning-media").listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
