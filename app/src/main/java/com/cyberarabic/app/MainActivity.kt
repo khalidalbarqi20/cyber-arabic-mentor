@@ -1,6 +1,9 @@
 package com.cyberarabic.app
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.File
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -8,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +24,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -35,7 +41,7 @@ import java.net.URL
 private const val PREFS = "cyber_arabic_settings"
 private const val DEFAULT_ENDPOINT = "http://127.0.0.1:8080/v1/chat/completions"
 
-data class ChatLine(val fromUser: Boolean, val text: String)
+data class ChatLine(val fromUser: Boolean, val text: String, val imagePath: String? = null)
 
 class MainActivity : ComponentActivity() {
     private val incomingShare = mutableStateOf<Intent?>(null)
@@ -62,13 +68,41 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
     var tab by remember { mutableIntStateOf(0) }
     LaunchedEffect(incomingShare) { if (incomingShare != null) tab = 15 }
     var endpoint by remember { mutableStateOf(prefs.getString("endpoint", DEFAULT_ENDPOINT) ?: DEFAULT_ENDPOINT) }
+    var modelName by remember { mutableStateOf(prefs.getString("model_name", "local-model") ?: "local-model") }
     var input by remember { mutableStateOf("") }
+    var pendingImagePath by remember { mutableStateOf<String?>(null) }
+    var imageStorageReady by remember { mutableStateOf(false) }
     var draftCommand by remember { mutableStateOf("nmap -sV 127.0.0.1") }
     var diagnosticInput by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(ChatStore.load(context)) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
     val scope = rememberCoroutineScope()
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                status = "جارٍ تجهيز الصورة محلياً..."
+                val imported = withContext(Dispatchers.IO) {
+                    runCatching { AssistantImageStore.importImage(context, uri) }
+                }
+                imported.onSuccess { newPath ->
+                    AssistantImageStore.delete(context, pendingImagePath)
+                    pendingImagePath = newPath
+                    status = "تم تجهيز الصورة. لن تُرسل إلى الخادم إلا عند الضغط على إرسال."
+                }.onFailure { error ->
+                    status = "تعذر تجهيز الصورة: ${error.message ?: error.javaClass.simpleName}"
+                }
+                busy = false
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            AssistantImageStore.cleanupUnused(context, messages.mapNotNull { it.imagePath }.toSet())
+        }
+        imageStorageReady = true
+    }
     val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات", "المراجعة", "التقدم", "التدريب", "الثغرات", "الحيل", "الألغاز", "المختبرات", "المسارات", "مصادر التعلم", "المشاريع الختامية", "الشبكات المتقدمة", "Windows وAD", "SOC وSIEM", "الأدلة الجنائية", "إدارة الثغرات", "أمن Android", "مخطط الدراسة", "أمن السحابة")
 
     MaterialTheme(colorScheme = darkColorScheme()) {
@@ -107,21 +141,29 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
         ) { padding ->
             when (tab) {
                 0 -> AssistantScreen(
-                    messages, input, { input = it }, busy, status,
+                    messages, input, { input = it }, busy, status, pendingImagePath, imageStorageReady,
+                    onPickImage = { imagePicker.launch("image/*") },
+                    onClearImage = {
+                        AssistantImageStore.delete(context, pendingImagePath)
+                        pendingImagePath = null
+                    },
                     onSend = {
                         val q = input.trim()
-                        if (q.isNotEmpty() && !busy) {
-                            val conversation = messages + ChatLine(true, q)
+                        val imagePath = pendingImagePath
+                        if ((q.isNotEmpty() || imagePath != null) && !busy) {
+                            val prompt = q.ifBlank { "حلل الصورة المرفقة، واشرح ما يظهر فيها وما يمكن استنتاجه وحدود الاستنتاج." }
+                            val conversation = messages + ChatLine(true, prompt, imagePath)
                             messages = conversation
                             ChatStore.save(context, conversation)
                             input = ""
+                            pendingImagePath = null
                             busy = true
                             scope.launch {
-                                val result = CyberAssistant.answer(conversation, endpoint)
+                                val result = CyberAssistant.answer(conversation, endpoint, modelName, context)
                                 val completedConversation = conversation + ChatLine(false, result)
                                 messages = completedConversation
                                 ChatStore.save(context, completedConversation)
-                                status = if (result.startsWith("تعذر الاتصال")) "الخادم غير متصل" else "اكتمل الرد"
+                                status = if (result.startsWith("تعذر") || result.startsWith("الخادم رفض") || result.startsWith("تم إيقاف إرسال الصورة")) "تعذر الرد؛ راجع تفاصيل الرسالة" else "اكتمل الرد"
                                 busy = false
                             }
                         }
@@ -134,10 +176,15 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                 4 -> CommandLabScreen(draftCommand, { draftCommand = it }, Modifier.padding(padding))
                 5 -> SettingsScreen(
                     endpoint,
+                    modelName,
                     onEndpoint = { endpoint = it },
+                    onModelName = { modelName = it },
                     onSave = {
-                        prefs.edit().putString("endpoint", endpoint.trim()).apply()
-                        status = "تم حفظ عنوان الخادم على الجهاز"
+                        prefs.edit()
+                            .putString("endpoint", endpoint.trim())
+                            .putString("model_name", modelName.trim().ifBlank { "local-model" })
+                            .apply()
+                        status = "تم حفظ إعدادات الخادم والنموذج على الجهاز"
                     },
                     onTest = {
                         scope.launch {
@@ -178,6 +225,10 @@ fun AssistantScreen(
     onInput: (String) -> Unit,
     busy: Boolean,
     status: String,
+    pendingImagePath: String?,
+    imageStorageReady: Boolean,
+    onPickImage: () -> Unit,
+    onClearImage: () -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -185,7 +236,7 @@ fun AssistantScreen(
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.padding(12.dp)) {
                 Text("المعلّم الذكي", fontWeight = FontWeight.Bold)
-                Text("اسأل بالعربية، أو أرسل أمراً أو نتيجة فحص أو رسالة خطأ. يتطلب الرد التوليدي تشغيل خادم نموذج محلي.")
+                Text("اسأل بالعربية، أو أرسل أمراً أو نتيجة فحص أو صورة. تحليل الصور يتطلب نموذجاً متعدد الوسائط يدعمه الخادم.")
                 Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
         }
@@ -203,13 +254,28 @@ fun AssistantScreen(
                             else MaterialTheme.colorScheme.surfaceVariant
                         )
                     ) {
-                        Text(msg.text, Modifier.padding(12.dp))
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (!msg.imagePath.isNullOrBlank()) AssistantImagePreview(msg.imagePath)
+                            Text(msg.text)
+                        }
                     }
                 }
             }
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         }
+        if (pendingImagePath != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AssistantImagePreview(pendingImagePath, Modifier.weight(1f).heightIn(max = 100.dp))
+                Text("صورة جاهزة للإرسال", style = MaterialTheme.typography.labelSmall)
+                IconButton(onClick = onClearImage, enabled = !busy) {
+                    Icon(Icons.Default.Close, contentDescription = "إزالة الصورة")
+                }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPickImage, enabled = !busy && imageStorageReady) {
+                Icon(Icons.Default.AttachFile, contentDescription = "إرفاق صورة")
+            }
             OutlinedTextField(
                 value = input,
                 onValueChange = onInput,
@@ -217,10 +283,32 @@ fun AssistantScreen(
                 placeholder = { Text("اسأل أو الصق نتيجة أمر…") },
                 maxLines = 4
             )
-            IconButton(onClick = onSend, enabled = !busy && input.isNotBlank()) {
+            IconButton(onClick = onSend, enabled = !busy && (input.isNotBlank() || pendingImagePath != null)) {
                 Icon(Icons.Default.Send, contentDescription = "إرسال")
             }
         }
+    }
+}
+
+@Composable
+private fun AssistantImagePreview(path: String, modifier: Modifier = Modifier) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = path) {
+        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
+    }
+    DisposableEffect(bitmap) {
+        onDispose {
+            bitmap?.let { if (!it.isRecycled) it.recycle() }
+        }
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!.asImageBitmap(),
+            contentDescription = "صورة مرفقة",
+            modifier = modifier.fillMaxWidth().heightIn(max = 180.dp),
+            contentScale = ContentScale.Fit
+        )
+    } else {
+        Text("تعذر عرض الصورة أو أن الملف لم يعد متاحاً.", style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -576,7 +664,9 @@ fun CommandLabScreen(command: String, onCommand: (String) -> Unit, modifier: Mod
 @Composable
 fun SettingsScreen(
     endpoint: String,
+    modelName: String,
     onEndpoint: (String) -> Unit,
+    onModelName: (String) -> Unit,
     onSave: () -> Unit,
     onTest: () -> Unit,
     status: String,
@@ -585,7 +675,7 @@ fun SettingsScreen(
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("الإعدادات والخصوصية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text("عنوان خادم llama.cpp المتوافق مع OpenAI API")
+        Text("عنوان خادم OpenAI-compatible Chat Completions")
         OutlinedTextField(
             value = endpoint,
             onValueChange = onEndpoint,
@@ -595,6 +685,15 @@ fun SettingsScreen(
         )
         Text("مثال على خادم يعمل على الجهاز نفسه: $DEFAULT_ENDPOINT")
         Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = modelName,
+            onValueChange = onModelName,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("معرّف النموذج في الخادم") },
+            singleLine = true
+        )
+        Text("لتحليل الصور اختر نموذجاً متعدد الوسائط (Vision) وتأكد أن الخادم يدعم image_url بصيغة Data URL.")
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onSave) { Text("حفظ") }
             OutlinedButton(onClick = onTest) { Text("اختبار الاتصال") }
@@ -603,11 +702,11 @@ fun SettingsScreen(
         Text("الحالة: $status")
         Spacer(Modifier.height(12.dp))
         Text(
-            "الخصوصية: عند إرسال سؤال، يرسله التطبيق إلى عنوان الخادم الذي أدخلته. لا يوجد خادم سحابي افتراضي ولا مفتاح API مضمّن. لا تستخدم عنواناً عاماً غير موثوق ولا ترسل كلمات مرور أو مفاتيح خاصة."
+            "الخصوصية: عند إرسال سؤال أو صورة، يرسل التطبيق المحتوى إلى عنوان الخادم الذي أدخلته. الصور لا تُرسل عبر HTTP إلى خادم بعيد؛ استخدم HTTPS للخوادم البعيدة أو loopback للجهاز نفسه. لا ترسل كلمات مرور أو مفاتيح خاصة أو صوراً حساسة."
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "مهم: يجب تشغيل llama.cpp server وتحميل نموذج محلي أولاً. وجود العنوان وحده لا يعني أن الذكاء الاصطناعي يعمل."
+            "مهم: يجب تشغيل خادم يدعم OpenAI Chat Completions وتحميل نموذج محلي أولاً. دعم النص لا يعني بالضرورة دعم الصور."
         )
     }
 }
@@ -631,7 +730,10 @@ private object ChatStore {
                 for (i in 0 until array.length()) {
                     val item = array.optJSONObject(i) ?: continue
                     val text = item.optString("text")
-                    if (text.isNotBlank()) add(ChatLine(item.optBoolean("fromUser"), text))
+                    val imagePath = item.optString("imagePath").takeIf {
+                        it.isNotBlank() && AssistantImageStore.isManagedPath(context, it) && File(it).isFile
+                    }
+                    if (text.isNotBlank()) add(ChatLine(item.optBoolean("fromUser"), text, imagePath))
                 }
             }
             restored.ifEmpty {
@@ -644,26 +746,39 @@ private object ChatStore {
 
     fun save(context: Context, messages: List<ChatLine>) {
         val array = JSONArray()
-        messages.takeLast(MAX_SAVED_MESSAGES).forEach { line ->
-            array.put(JSONObject().put("fromUser", line.fromUser).put("text", line.text))
+        val retained = messages.takeLast(MAX_SAVED_MESSAGES)
+        retained.forEach { line ->
+            val item = JSONObject().put("fromUser", line.fromUser).put("text", line.text)
+            if (!line.imagePath.isNullOrBlank() && AssistantImageStore.isManagedPath(context, line.imagePath)) {
+                item.put("imagePath", line.imagePath)
+            }
+            array.put(item)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_MESSAGES, array.toString())
             .apply()
+        AssistantImageStore.cleanupUnused(context, retained.mapNotNull { it.imagePath }.toSet())
     }
 }
 
 private object CyberAssistant {
-    suspend fun answer(conversation: List<ChatLine>, endpoint: String): String = withContext(Dispatchers.IO) {
+    suspend fun answer(conversation: List<ChatLine>, endpoint: String, modelName: String, context: Context): String = withContext(Dispatchers.IO) {
         try {
             val url = URL(endpoint.trim())
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 7000
-                readTimeout = 60000
+                readTimeout = 90000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            val currentImagePath = conversation.lastOrNull()
+                ?.takeIf { it.fromUser }
+                ?.imagePath
+                ?.takeIf { AssistantImageStore.isManagedPath(context, it) && File(it).isFile }
+            if (currentImagePath != null && !AssistantVisionPayload.permitsImageTransfer(url.protocol, url.host)) {
+                return@withContext "تم إيقاف إرسال الصورة: عنوان الخادم ليس HTTPS ولا يشير إلى الجهاز نفسه. استخدم HTTPS أو خادماً محلياً على loopback لحماية الصورة أثناء النقل."
             }
             val systemPrompt = """
                 أنت معلّم أمن سيبراني عربي دقيق. أجب بالعربية الواضحة خطوة بخطوة.
@@ -672,16 +787,25 @@ private object CyberAssistant {
                 إذا كان الطلب خطراً أو يستهدف طرفاً دون تصريح، ارفض الجزء الضار وقدم بديلاً آمناً.
                 لا تطلب كلمات مرور أو مفاتيح خاصة أو بيانات شخصية.
                 ميّز بين المعلومة المؤكدة والاحتمال، واطلب تفاصيل البيئة عند الحاجة.
+                عند تحليل صورة، صف ما تراه أولاً، وافصل بين الملاحظة والاستنتاج، واذكر ما لا يمكن الجزم به.
             """.trimIndent()
             val payload = JSONObject().apply {
-                put("model", "local-model")
+                put("model", modelName.trim().ifBlank { "local-model" })
                 put("messages", JSONArray().apply {
                     put(JSONObject().put("role", "system").put("content", systemPrompt))
                     conversation.takeLast(24).forEach { line ->
+                        val content: Any = if (line.fromUser && line.imagePath != null && line.imagePath == currentImagePath) {
+                            val base64 = AssistantImageStore.readBase64(context, line.imagePath)
+                            AssistantVisionPayload.userContent(line.text, AssistantVisionPayload.dataUrl(base64))
+                        } else if (line.imagePath != null && line.imagePath != currentImagePath) {
+                            line.text + "\n[صورة أُرفقت في رسالة سابقة ولم تُرسل مجدداً؛ أعد إرفاقها إذا أردت تحليلها مرة أخرى]"
+                        } else {
+                            line.text
+                        }
                         put(
                             JSONObject()
                                 .put("role", if (line.fromUser) "user" else "assistant")
-                                .put("content", line.text)
+                                .put("content", content)
                         )
                     }
                 })
@@ -692,10 +816,14 @@ private object CyberAssistant {
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val response = stream.bufferedReader().use { it.readText() }
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             connection.disconnect()
             if (code !in 200..299) {
-                "تعذر الاتصال: الخادم أعاد HTTP $code.\nتفاصيل الخادم: ${response.take(1200)}\nتحقق من تشغيل llama.cpp وصحة المسار."
+                if (code == 400 && currentImagePath != null) {
+                    "الخادم رفض صيغة الصورة أو أن النموذج المحدد لا يدعم الرؤية متعددة الوسائط (HTTP 400).\nتفاصيل الخادم: " + response.take(900) + "\nاختر نموذج Vision وتحقق من دعم الخادم لـ image_url وData URL."
+                } else {
+                    "تعذر الاتصال: الخادم أعاد HTTP $code.\nتفاصيل الخادم: " + response.take(1200) + "\nتحقق من عنوان الخادم وتوافق OpenAI Chat Completions."
+                }
             } else {
                 val json = JSONObject(response)
                 json.optJSONArray("choices")
@@ -706,7 +834,8 @@ private object CyberAssistant {
                     ?: "اتصل الخادم لكنه أعاد استجابة لا تطابق تنسيق OpenAI Chat Completions."
             }
         } catch (e: Exception) {
-            "تعذر الاتصال بالخادم المحلي.\nالسبب: ${e.message ?: e.javaClass.simpleName}\n\nتحقق من تشغيل llama.cpp server، والمنفذ، والمسار /v1/chat/completions. إذا كان الخادم على جهاز آخر، استخدم عنوان IP المحلي لذلك الجهاز بدلاً من 127.0.0.1."
+            "تعذر تجهيز الطلب أو الاتصال بالخادم.\nالسبب: " + (e.message ?: e.javaClass.simpleName) +
+                "\nتحقق من الملف المرفق، وتشغيل خادم النموذج، ودعم النموذج لصيغة الطلب."
         }
     }
 
