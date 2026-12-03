@@ -71,6 +71,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
     var modelName by remember { mutableStateOf(prefs.getString("model_name", "local-model") ?: "local-model") }
     var input by remember { mutableStateOf("") }
     var pendingImagePath by remember { mutableStateOf<String?>(null) }
+    var imageStorageReady by remember { mutableStateOf(false) }
     var draftCommand by remember { mutableStateOf("nmap -sV 127.0.0.1") }
     var diagnosticInput by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(ChatStore.load(context)) }
@@ -100,6 +101,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
         withContext(Dispatchers.IO) {
             AssistantImageStore.cleanupUnused(context, messages.mapNotNull { it.imagePath }.toSet())
         }
+        imageStorageReady = true
     }
     val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات", "المراجعة", "التقدم", "التدريب", "الثغرات", "الحيل", "الألغاز", "المختبرات", "المسارات", "مصادر التعلم", "المشاريع الختامية", "الشبكات المتقدمة", "Windows وAD", "SOC وSIEM", "الأدلة الجنائية", "إدارة الثغرات", "أمن Android", "مخطط الدراسة", "أمن السحابة")
 
@@ -139,7 +141,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
         ) { padding ->
             when (tab) {
                 0 -> AssistantScreen(
-                    messages, input, { input = it }, busy, status, pendingImagePath,
+                    messages, input, { input = it }, busy, status, pendingImagePath, imageStorageReady,
                     onPickImage = { imagePicker.launch("image/*") },
                     onClearImage = {
                         AssistantImageStore.delete(context, pendingImagePath)
@@ -224,6 +226,7 @@ fun AssistantScreen(
     busy: Boolean,
     status: String,
     pendingImagePath: String?,
+    imageStorageReady: Boolean,
     onPickImage: () -> Unit,
     onClearImage: () -> Unit,
     onSend: () -> Unit,
@@ -270,7 +273,7 @@ fun AssistantScreen(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPickImage, enabled = !busy) {
+            IconButton(onClick = onPickImage, enabled = !busy && imageStorageReady) {
                 Icon(Icons.Default.AttachFile, contentDescription = "إرفاق صورة")
             }
             OutlinedTextField(
