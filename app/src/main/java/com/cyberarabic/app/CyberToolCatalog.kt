@@ -13,6 +13,46 @@ internal data class CyberTool(
 internal object CyberToolCatalog {
     val categories = listOf("الكل", "الشبكات", "تحليل الشبكة", "فحص الويب", "أمن الأنظمة", "تحليل الملفات والتطبيقات", "التطوير والكود", "التعلم")
 
+    val officialLinks = mapOf(
+        "Nmap" to "https://nmap.org/",
+        "iproute2" to "https://wiki.linuxfoundation.org/networking/iproute2",
+        "MTR" to "https://github.com/traviscross/mtr",
+        "DNSutils (dig / nslookup)" to "https://www.isc.org/bind/",
+        "WHOIS" to "https://lookup.icann.org/",
+        "curl" to "https://curl.se/",
+        "OpenSSL" to "https://www.openssl.org/",
+        "Wireshark" to "https://www.wireshark.org/",
+        "tcpdump" to "https://www.tcpdump.org/",
+        "Zeek" to "https://zeek.org/",
+        "Suricata" to "https://suricata.io/",
+        "OWASP ZAP" to "https://www.zaproxy.org/",
+        "Burp Suite Community" to "https://portswigger.net/burp/communitydownload",
+        "mitmproxy" to "https://mitmproxy.org/",
+        "testssl.sh" to "https://testssl.sh/",
+        "Nikto" to "https://github.com/sullo/nikto",
+        "Lynis" to "https://cisofy.com/lynis/",
+        "ClamAV" to "https://www.clamav.net/",
+        "YARA" to "https://virustotal.github.io/yara/",
+        "Gitleaks" to "https://gitleaks.io/",
+        "Trivy" to "https://trivy.dev/",
+        "JADX" to "https://github.com/skylot/jadx",
+        "Apktool" to "https://apktool.org/",
+        "MobSF" to "https://github.com/MobSF/Mobile-Security-Framework-MobSF",
+        "Ghidra" to "https://ghidra-sre.org/",
+        "CyberChef" to "https://github.com/gchq/CyberChef",
+        "Semgrep" to "https://semgrep.dev/",
+        "Bandit" to "https://bandit.readthedocs.io/",
+        "OWASP Dependency-Check" to "https://dependency-check.github.io/DependencyCheck/",
+        "Checkov" to "https://www.checkov.io/",
+        "Python" to "https://www.python.org/",
+        "Termux" to "https://termux.dev/",
+        "Termux:API" to "https://github.com/termux/termux-api",
+        "OverTheWire: Bandit" to "https://overthewire.org/wargames/bandit/",
+        "PortSwigger Web Security Academy" to "https://portswigger.net/web-security",
+        "TryHackMe" to "https://tryhackme.com/",
+        "Hack The Box Academy" to "https://academy.hackthebox.com/"
+    )
+
     val tools = listOf(
         CyberTool("Nmap", "الشبكات", "Linux · Windows · macOS · Termux", "مجاني ومفتوح المصدر", "استكشاف الأجهزة والمنافذ والخدمات في شبكتك المصرح بها.", "nmap -sV 127.0.0.1", "لا تفحص عناوين عامة أو شبكات الآخرين دون إذن مكتوب."),
         CyberTool("iproute2", "الشبكات", "Linux · Termux", "مجاني ومفتوح المصدر", "عرض واجهات الشبكة وعناوين IP وجدول التوجيه.", "ip addr  |  ip route", "أوامر العرض آمنة غالباً؛ أوامر التعديل قد تقطع اتصالك."),
