@@ -1,0 +1,53 @@
+package com.cyberarabic.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TrainingAssessmentTest {
+    @Test
+    fun allSixDomainsHaveEightQuestions() {
+        assertEquals(6, TrainingCatalog.domains.size)
+        TrainingCatalog.domains.forEach { domain ->
+            assertEquals("Expected eight questions for $domain", 8, TrainingAssessment.questionsFor(domain).size)
+        }
+    }
+
+    @Test
+    fun allLessonIdsAreUniqueAndAnswerIndexesAreValid() {
+        val lessons = TrainingCatalog.lessons
+        assertEquals(lessons.size, lessons.map { it.id }.toSet().size)
+        lessons.forEach { lesson ->
+            assertTrue(lesson.choices.isNotEmpty())
+            assertTrue(lesson.correctIndex in lesson.choices.indices)
+        }
+    }
+
+    @Test
+    fun perfectAnswersProduceMasteryAndPass() {
+        val domain = TrainingCatalog.domains.first()
+        val answers = TrainingAssessment.questionsFor(domain).associate { it.id to it.correctIndex }
+        val result = TrainingAssessment.grade(domain, answers)
+        assertEquals(100, result.percentage)
+        assertTrue(result.passed)
+        assertEquals("متقن", result.level)
+        assertTrue(result.weakLessons.isEmpty())
+    }
+
+    @Test
+    fun incorrectAnswersAreReturnedAsWeakTopics() {
+        val domain = TrainingCatalog.domains.first()
+        val answers = TrainingAssessment.questionsFor(domain).associate { it.id to (it.correctIndex + 1) % it.choices.size }
+        val result = TrainingAssessment.grade(domain, answers)
+        assertEquals(0, result.percentage)
+        assertEquals(8, result.weakLessons.size)
+        assertTrue(!result.passed)
+        assertEquals("مبتدئ", result.level)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun incompleteAssessmentCannotBeGraded() {
+        val domain = TrainingCatalog.domains.first()
+        TrainingAssessment.grade(domain, emptyMap())
+    }
+}
