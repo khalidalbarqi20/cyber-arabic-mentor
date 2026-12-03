@@ -702,7 +702,7 @@ fun SettingsScreen(
         Text("الحالة: $status")
         Spacer(Modifier.height(12.dp))
         Text(
-            "الخصوصية: عند إرسال سؤال أو صورة، يرسل التطبيق المحتوى إلى عنوان الخادم الذي أدخلته. افتراضياً العنوان محلي على الجهاز. لا تستخدم عنواناً عاماً غير موثوق ولا ترسل كلمات مرور أو مفاتيح خاصة أو صوراً حساسة."
+            "الخصوصية: عند إرسال سؤال أو صورة، يرسل التطبيق المحتوى إلى عنوان الخادم الذي أدخلته. الصور لا تُرسل عبر HTTP إلى خادم بعيد؛ استخدم HTTPS للخوادم البعيدة أو loopback للجهاز نفسه. لا ترسل كلمات مرور أو مفاتيح خاصة أو صوراً حساسة."
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -777,6 +777,11 @@ private object CyberAssistant {
                 ?.takeIf { it.fromUser }
                 ?.imagePath
                 ?.takeIf { AssistantImageStore.isManagedPath(context, it) && File(it).isFile }
+            val loopbackHost = url.host.equals("127.0.0.1", ignoreCase = true) ||
+                url.host.equals("localhost", ignoreCase = true) || url.host == "::1" || url.host == "[::1]"
+            if (currentImagePath != null && url.protocol != "https" && !loopbackHost) {
+                return@withContext "تم إيقاف إرسال الصورة: عنوان الخادم ليس HTTPS ولا يشير إلى الجهاز نفسه. استخدم HTTPS أو خادماً محلياً على loopback لحماية الصورة أثناء النقل."
+            }
             val systemPrompt = """
                 أنت معلّم أمن سيبراني عربي دقيق. أجب بالعربية الواضحة خطوة بخطوة.
                 اشرح الأوامر ومعاملاتها ومخرجاتها والأخطاء. لا تدّع تنفيذ أو فحص شيء.
