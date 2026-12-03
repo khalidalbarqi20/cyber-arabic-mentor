@@ -77,6 +77,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
     var messages by remember { mutableStateOf(ChatStore.load(context)) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
+    var visionStatus by remember { mutableStateOf("لم يتم اختبار دعم الصور بعد.") }
     val scope = rememberCoroutineScope()
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -191,7 +192,14 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                             status = CyberAssistant.testEndpoint(endpoint)
                         }
                     },
+                    onTestVision = {
+                        scope.launch {
+                            visionStatus = "جارٍ إرسال صورة اختبار اصطناعية..."
+                            visionStatus = CyberAssistant.testVision(endpoint, modelName)
+                        }
+                    },
                     status = status,
+                    visionStatus = visionStatus,
                     modifier = Modifier.padding(padding)
                 )
                 6 -> AssessmentHubScreen(context, Modifier.padding(padding))
@@ -706,7 +714,9 @@ fun SettingsScreen(
     onModelName: (String) -> Unit,
     onSave: () -> Unit,
     onTest: () -> Unit,
+    onTestVision: () -> Unit,
     status: String,
+    visionStatus: String,
     modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -734,6 +744,16 @@ fun SettingsScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onSave) { Text("حفظ") }
             OutlinedButton(onClick = onTest) { Text("اختبار الاتصال") }
+        }
+        Spacer(Modifier.height(8.dp))
+        Card {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("اختبار فهم الصور", fontWeight = FontWeight.Bold)
+                Text("سينشئ التطبيق صورة صفراء اصطناعية صغيرة ويرسلها إلى الخادم المحدد عند الضغط فقط. لا يستخدم صورك أو ملفاتك الشخصية.")
+                OutlinedButton(onClick = onTestVision) { Text("اختبار دعم Vision فعلياً") }
+                Text(visionStatus, style = MaterialTheme.typography.bodySmall)
+                Text("نجاح الاختبار يعني أن النموذج تعرّف على صورة الاختبار البسيطة؛ لا يضمن دقة قراءة الصور المعقدة أو لقطات الشاشة.", style = MaterialTheme.typography.bodySmall)
+            }
         }
         Spacer(Modifier.height(12.dp))
         Text("الحالة: $status")
