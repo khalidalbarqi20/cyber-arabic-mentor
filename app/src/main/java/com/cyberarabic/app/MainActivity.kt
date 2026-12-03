@@ -69,7 +69,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
     val scope = rememberCoroutineScope()
-    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات", "المراجعة", "التقدم", "التدريب", "الثغرات", "الحيل", "الألغاز", "المختبرات", "المسارات", "مصادر التعلم", "المشاريع الختامية", "الشبكات المتقدمة", "Windows وAD", "SOC وSIEM", "الأدلة الجنائية")
+    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات", "المراجعة", "التقدم", "التدريب", "الثغرات", "الحيل", "الألغاز", "المختبرات", "المسارات", "مصادر التعلم", "المشاريع الختامية", "الشبكات المتقدمة", "Windows وAD", "SOC وSIEM", "الأدلة الجنائية", "إدارة الثغرات")
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(
@@ -94,7 +94,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                                 onClick = { tab = i },
                                 icon = {
                                     Icon(
-                                        listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment, Icons.Default.Refresh, Icons.Default.Dashboard, Icons.Default.SportsEsports, Icons.Default.Security, Icons.Default.Lightbulb, Icons.Default.Extension, Icons.Default.Science, Icons.Default.Route, Icons.Default.FolderOpen, Icons.Default.Assignment, Icons.Default.Wifi, Icons.Default.Computer, Icons.Default.Search, Icons.Default.Fingerprint)[i],
+                                        listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment, Icons.Default.Refresh, Icons.Default.Dashboard, Icons.Default.SportsEsports, Icons.Default.Security, Icons.Default.Lightbulb, Icons.Default.Extension, Icons.Default.Science, Icons.Default.Route, Icons.Default.FolderOpen, Icons.Default.Assignment, Icons.Default.Wifi, Icons.Default.Computer, Icons.Default.Search, Icons.Default.Fingerprint, Icons.Default.Security)[i],
                                         contentDescription = null
                                     )
                                 },
@@ -162,6 +162,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                 18 -> WindowsAdLabsScreen(context, Modifier.padding(padding))
                 19 -> SocSiemLabsScreen(context, Modifier.padding(padding))
                 20 -> DigitalForensicsLabsScreen(context, Modifier.padding(padding))
+                21 -> VulnerabilityManagementLabsScreen(context, Modifier.padding(padding))
             }
         }
     }
