@@ -13,6 +13,12 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 internal object AssistantVisionPayload {
+    fun permitsImageTransfer(protocol: String, host: String): Boolean {
+        val loopback = host.equals("127.0.0.1", ignoreCase = true) ||
+            host.equals("localhost", ignoreCase = true) || host == "::1" || host == "[::1]"
+        return protocol.equals("https", ignoreCase = true) || loopback
+    }
+
     fun userContent(text: String, dataUrl: String?): Any {
         if (dataUrl.isNullOrBlank()) return text
         return JSONArray()
