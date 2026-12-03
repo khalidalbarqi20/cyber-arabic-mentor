@@ -328,6 +328,7 @@ fun AcademyScreen(context: Context, modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(8.dp))
                     Text("تحدّيك العملي", fontWeight = FontWeight.Bold)
                     Text(lesson.challenge)
+                    LinkedLearningSources(context, "lesson:${lesson.id}")
                     if (!isCorrect) {
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(onClick = {
