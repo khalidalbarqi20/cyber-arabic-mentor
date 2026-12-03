@@ -321,6 +321,7 @@ fun PracticalLabsScreen(context: Context, modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(6.dp))
                     Text("مهمتك التطبيقية", fontWeight = FontWeight.SemiBold)
                     Text(step.task)
+                    LinkedLearningSources(context, "labstep:${step.id}")
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
