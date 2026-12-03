@@ -40,7 +40,7 @@ internal object AssistantImageStore {
         val directory = File(context.filesDir, "assistant-images").apply {
             if (!exists()) check(mkdirs()) { "تعذر إنشاء مجلد الصور الخاص بالتطبيق." }
         }
-        val temp = File(directory, ".\${UUID.randomUUID()}.tmp")
+        val temp = File(directory, "." + UUID.randomUUID().toString() + ".tmp")
         try {
             val input = context.contentResolver.openInputStream(uri) ?: error("تعذر قراءة الصورة المحددة.")
             input.use { source ->
@@ -76,7 +76,7 @@ internal object AssistantImageStore {
             val scaled = scaleToLimit(decoded)
             if (scaled !== decoded) decoded.recycle()
 
-            val destination = File(directory, "\${UUID.randomUUID()}.jpg")
+            val destination = File(directory, UUID.randomUUID().toString() + ".jpg")
             try {
                 var quality = 84
                 do {
