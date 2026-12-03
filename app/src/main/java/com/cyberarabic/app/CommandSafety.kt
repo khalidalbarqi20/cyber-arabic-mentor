@@ -20,16 +20,30 @@ internal object CommandSafetyAnalyzer {
     fun analyze(raw: String): CommandSafetyReport {
         val input = raw.trim()
         if (input.isEmpty()) return report("", "", CommandRisk.BLOCKED, "لا يوجد أمر لتحليله.", emptyList())
-        val features = detectShellFeatures(input)
-        val executable = tokenize(input).firstOrNull()?.substringAfterLast('/')?.lowercase().orEmpty()
-        val downloadToShell = Regex("""(?is)(curl|wget)[^\n]*\|\s*(sh|bash|zsh)""").containsMatchIn(input)
-        val eval = Regex("""(?i)(^|[\s;&|])eval([\s;&|]|$)""").containsMatchIn(input)
-        val substitution = input.contains("$(") || input.contains(96.toChar())
+        val parsed = ShellCommandParser.parse(input)
+        val features = buildList {
+            parsed.operators.forEach { op ->
+                when (op) {
+                    "&&", "||" -> add("عامل ربط shell")
+                    "|", "|&" -> add("عامل pipe")
+                    ";", "\\n" -> add("فاصل أوامر")
+                    ">", ">>", ">|", ">&", "<", "<<", "<<<", "<&" -> add("إعادة توجيه إدخال/إخراج")
+                    "&" -> add("عامل تشغيل بالخلفية")
+                }
+            }
+            addAll(parsed.warnings)
+        }.distinct()
+        val executables = parsed.segments.mapNotNull { it.tokens.firstOrNull()?.substringAfterLast('/')?.lowercase() }
+        val executable = executables.firstOrNull().orEmpty()
+        val downloadToShell = Regex("""(?is)(curl|wget)[^\\n]*\\|\\s*(sh|bash|zsh)""").containsMatchIn(input)
+        val eval = executables.contains("eval")
+        val substitution = features.any { it.contains("توسعة") || it.contains("استبدال أوامر") || it.contains("Process substitution") }
         val hasRedirection = features.any { it.startsWith("إعادة توجيه") }
         val hasChain = features.any { it.startsWith("عامل") || it.startsWith("فاصل") }
 
+
         if (downloadToShell || eval) return report(input, executable, CommandRisk.BLOCKED, "النص يحتوي نمط تنزيل وتمرير مباشر إلى shell أو eval؛ لا يمكن اعتباره آمناً للتسليم إلى Termux.", features)
-        if (executable in blockedCommands) return report(input, executable, CommandRisk.BLOCKED, "هذا الأمر قد يغيّر النظام أو يحذف بيانات أو يرفع الصلاحيات. الإصدار الحالي لا يسمح بتسليمه إلى Termux.", features)
+        val blockedExecutable = executables.firstOrNull { it in blockedCommands }\n        if (blockedExecutable != null) return report(input, blockedExecutable, CommandRisk.BLOCKED, "يتضمن الأمر أمراً قد يغيّر النظام أو يحذف بيانات أو يرفع الصلاحيات. الإصدار الحالي لا يسمح بتسليمه إلى Termux.", features)
         if (substitution || hasChain || hasRedirection || "اقتباس غير مغلق" in features) {
             return report(input, executable, CommandRisk.REQUIRES_REVIEW, "يحتوي الأمر على توسعة أو ربط أو إعادة توجيه أو اقتباس غير مكتمل. التحليل الساكن لا يحسم أثر جميع الأجزاء؛ لا يُسمح بالتسليم المباشر.", features)
         }
