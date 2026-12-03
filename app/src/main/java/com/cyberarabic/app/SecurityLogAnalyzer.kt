@@ -10,13 +10,19 @@ internal object SecurityLogAnalyzer {
     private fun jsonObjects(text: String): List<JSONObject> {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return emptyList()
-        runCatching { JSONObject(trimmed) }.getOrNull()?.let { return listOf(it) }
-        runCatching { JSONArray(trimmed) }.getOrNull()?.let { array ->
-            return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+        val nonBlankLines = trimmed.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        if (nonBlankLines.size > 1 && nonBlankLines.all { it.startsWith("{") && it.endsWith("}") }) {
+            return nonBlankLines.mapNotNull { line -> runCatching { JSONObject(line) }.getOrNull() }
         }
-        return text.lineSequence().mapNotNull { line ->
-            runCatching { JSONObject(line.trim()) }.getOrNull()
-        }.toList()
+        if (trimmed.startsWith("[")) {
+            runCatching { JSONArray(trimmed) }.getOrNull()?.let { array ->
+                return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+            }
+        }
+        runCatching { JSONObject(trimmed) }.getOrNull()?.let { return listOf(it) }
+        return nonBlankLines.mapNotNull { line ->
+            runCatching { JSONObject(line) }.getOrNull()
+        }
     }
 
     private fun analyzeSuricataEve(text: String): String? {
