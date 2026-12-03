@@ -7,13 +7,21 @@ internal object NetworkOutputAnalyzer {
     private fun analyzeDns(text: String): String? {
         val dnsHeader = Regex("""(?im)^\s*(?:Server:|SERVER:|;;\s*SERVER:)""").containsMatchIn(text)
         val answerHeader = Regex("""(?im)^\s*;;\s*ANSWER SECTION:""").containsMatchIn(text)
-        val name = Regex("""(?im)^\s*Name:\s*(\S+)""").find(text)?.groupValues?.get(1)
+        val nameMatch = Regex("""(?im)^\s*Name:\s*(\S+)""").find(text)
+        val name = nameMatch?.groupValues?.get(1)
         val server = Regex("""(?im)^\s*(?:Server|;;\s*SERVER):\s*(\S+)""").find(text)?.groupValues?.get(1)
         val nxdomain = Regex("""(?i)\bNXDOMAIN\b|Non-existent domain""").containsMatchIn(text)
-        val answers = Regex("""(?im)^\s*([^\s;]+)\s+\d+\s+IN\s+(A|AAAA|CNAME|MX|NS|TXT)\s+(.+)$""")
+        val digAnswers = Regex("""(?im)^\s*([^\s;]+)\s+\d+\s+IN\s+(A|AAAA|CNAME|MX|NS|TXT)\s+(.+)$""")
             .findAll(text)
             .map { it.groupValues[1] + " " + it.groupValues[2] + " " + it.groupValues[3].trim() }
             .toList()
+        val nslookupAnswers = nameMatch?.let { match ->
+            Regex("""(?im)^\s*Addresses?\s*:\s*([0-9a-fA-F:.]+)""")
+                .findAll(text.substring(match.range.last + 1))
+                .map { (name ?: "اسم") + " A/AAAA " + it.groupValues[1] }
+                .toList()
+        }.orEmpty()
+        val answers = digAnswers + nslookupAnswers
         if (!dnsHeader && !answerHeader && name == null && !nxdomain && answers.isEmpty()) return null
         return buildString {
             append("تحليل استعلام DNS")
