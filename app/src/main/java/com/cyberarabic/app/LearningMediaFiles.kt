@@ -6,6 +6,8 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal object LearningMediaFiles {
     private const val AUTHORITY = "com.cyberarabic.app.files"
@@ -16,7 +18,8 @@ internal object LearningMediaFiles {
     fun isManaged(uriString: String): Boolean =
         runCatching { Uri.parse(uriString).authority == AUTHORITY }.getOrDefault(false)
 
-    fun copyIntoPrivateStorage(context: Context, source: Uri, mimeType: String): String {
+    suspend fun copyIntoPrivateStorage(context: Context, source: Uri, mimeType: String): String {
+        val coroutineContext = currentCoroutineContext()
         val isImage = mimeType.startsWith("image/")
         require(isImage || mimeType.startsWith("video/")) { "نوع وسائط غير مدعوم" }
         val limit = if (isImage) MAX_IMAGE_BYTES else MAX_VIDEO_BYTES
@@ -33,6 +36,7 @@ internal object LearningMediaFiles {
                     val buffer = ByteArray(64 * 1024)
                     var total = 0L
                     while (true) {
+                        coroutineContext.ensureActive()
                         val count = stream.read(buffer)
                         if (count < 0) break
                         total += count
