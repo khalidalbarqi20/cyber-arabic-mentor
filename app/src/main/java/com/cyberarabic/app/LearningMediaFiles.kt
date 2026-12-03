@@ -55,6 +55,42 @@ internal object LearningMediaFiles {
         }
     }
 
+    suspend fun copyFileIntoPrivateStorage(context: Context, source: File, mimeType: String): String {
+        val coroutineContext = currentCoroutineContext()
+        val isImage = mimeType.startsWith("image/")
+        require(isImage || mimeType.startsWith("video/")) { "نوع مرفق غير مدعوم" }
+        val limit = if (isImage) MAX_IMAGE_BYTES else MAX_VIDEO_BYTES
+        require(source.isFile && source.length() in 1..limit) { "حجم أو حالة الملف المرفق غير صالحة" }
+        val extension = mimeType.substringAfter('/').substringBefore(';').lowercase()
+            .filter { it.isLetterOrDigit() }.take(8).ifBlank { if (isImage) "img" else "vid" }
+        val directory = File(context.filesDir, "learning-media").apply { if (!exists()) check(mkdirs()) }
+        val existingBytes = directory.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        require(existingBytes + source.length() <= MAX_TOTAL_BYTES) { "إجمالي مساحة المرفقات سيتجاوز 500 ميجابايت" }
+        val destination = File(directory, "${UUID.randomUUID()}.$extension")
+        try {
+            source.inputStream().use { input ->
+                FileOutputStream(destination).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        require(copied <= limit && copied + existingBytes <= MAX_TOTAL_BYTES) { "تجاوز الملف حدود التخزين" }
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            require(destination.length() == source.length()) { "لم تكتمل كتابة المرفق" }
+            return FileProvider.getUriForFile(context, AUTHORITY, destination).toString()
+        } catch (error: Exception) {
+            destination.delete()
+            throw error
+        }
+    }
+
     fun usedBytes(context: Context): Long =
         File(context.filesDir, "learning-media").listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
 
