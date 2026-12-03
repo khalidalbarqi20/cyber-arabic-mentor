@@ -43,6 +43,16 @@ class CommandSafetyAnalyzerTest {
         assertEquals(CommandRisk.REQUIRES_REVIEW, result.risk)
         assertFalse(result.handoffAllowed)
     }
+    @Test fun mutatingIpSubcommandsAreNotEligibleForHandoff() {
+        val result = CommandSafetyAnalyzer.analyze("ip link set wlan0 down")
+        assertEquals(CommandRisk.REQUIRES_REVIEW, result.risk)
+        assertFalse(result.handoffAllowed)
+    }
+    @Test fun readOnlyIpQueriesRemainDiagnosticCandidates() {
+        val result = CommandSafetyAnalyzer.analyze("ip addr show")
+        assertEquals(CommandRisk.NETWORK_DIAGNOSTIC, result.risk)
+        assertTrue(result.handoffAllowed)
+    }
     @Test fun emptyInputIsBlocked() {
         assertEquals(CommandRisk.BLOCKED, CommandSafetyAnalyzer.analyze("  ").risk)
     }
