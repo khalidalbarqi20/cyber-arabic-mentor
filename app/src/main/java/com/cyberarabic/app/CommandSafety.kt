@@ -44,6 +44,7 @@ internal object CommandSafetyAnalyzer {
 
         if (downloadToShell || eval) return report(input, executable, CommandRisk.BLOCKED, "النص يحتوي نمط تنزيل وتمرير مباشر إلى shell أو eval؛ لا يمكن اعتباره آمناً للتسليم إلى Termux.", features)
         val blockedExecutable = executables.firstOrNull { it in blockedCommands }
+        if (blockedExecutable != null) return report(input, blockedExecutable, CommandRisk.BLOCKED, "يتضمن الأمر أمراً قد يغيّر النظام أو يحذف بيانات أو يرفع الصلاحيات. لا يُسمح بتسليمه إلى Termux.", features)
         if (substitution || hasChain || hasRedirection || "اقتباس غير مغلق" in features) {
             return report(input, executable, CommandRisk.REQUIRES_REVIEW, "يحتوي الأمر على توسعة أو ربط أو إعادة توجيه أو اقتباس غير مكتمل. التحليل الساكن لا يحسم أثر جميع الأجزاء؛ لا يُسمح بالتسليم المباشر.", features)
         }
