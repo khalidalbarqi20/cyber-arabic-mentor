@@ -98,6 +98,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
     var editError by remember { mutableStateOf("") }
     var linkingSource by remember { mutableStateOf<LearningSource?>(null) }
     var targetSearch by remember { mutableStateOf("") }
+    var mediaUsage by remember { mutableStateOf(LearningMediaFiles.usedBytes(context)) }
     val coroutineScope = rememberCoroutineScope()
 
     fun addSource(source: LearningSource) {
@@ -106,6 +107,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
         title = ""
         content = ""
         category = ""
+        if (source.type == LearningSourceType.IMAGE || source.type == LearningSourceType.VIDEO) mediaUsage = LearningMediaFiles.usedBytes(context)
         message = "تمت إضافة المصدر وحفظه على هذا الجهاز"
     }
 
@@ -204,6 +206,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
         }
         if (migratedCount > 0) {
             LearningSourcesStore.save(context, sources.toList())
+            mediaUsage = LearningMediaFiles.usedBytes(context)
             message = "تم نقل $migratedCount من ملفاتك القديمة إلى مساحة التطبيق الخاصة. بقيت الملفات التي تعذر نسخها على مراجعها الأصلية دون حذف."
         }
     }
@@ -278,6 +281,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
             }
         }
         Text("النسخة الاحتياطية الحالية تحفظ النصوص والروابط فقط؛ لا تشمل ملفات الوسائط أو روابط ربط المصادر بالدروس والمسارات والمختبرات. احتفظ بنسخة مستقلة من المرفقات المهمة.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+        Text("مساحة المرفقات: ${mediaUsage / (1024 * 1024)} / 500 ميجابايت", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
         OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("ابحث في مكتبتك") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("الكل", "المفضلة", "نصوص", "روابط", "صور", "فيديوهات").forEach { value ->
@@ -347,6 +351,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                                     LearningSourcesStore.save(context, sources.toList())
                                     if (item.uri.isNotBlank()) {
                                         LearningMediaFiles.deleteManaged(context, item.uri)
+                                        mediaUsage = LearningMediaFiles.usedBytes(context)
                                         runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(item.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                                     }
                                     message = "تم حذف المصدر من مكتبتك"
