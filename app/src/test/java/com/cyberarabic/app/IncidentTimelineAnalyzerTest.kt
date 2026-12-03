@@ -40,9 +40,8 @@ class IncidentTimelineAnalyzerTest {
             type=USER_LOGIN msg=audit(1796378580.000:101): pid=500 res=success
         """.trimIndent()
 
-        val result = IncidentTimelineAnalyzer.analyze(output)
-        assertNotNull(result)
-        assertTrue(result!!.contains("الأحداث المرتبة زمنياً: 2"))
+        val result = IncidentTimelineAnalyzer.analyze(output) ?: error("Expected grouped auditd timeline")
+        assertTrue(result.contains("الأحداث المرتبة زمنياً: 2"))
         assertTrue(result.contains("serial 100"))
         assertTrue(result.contains("USER_AUTH/SYSCALL"))
     }
