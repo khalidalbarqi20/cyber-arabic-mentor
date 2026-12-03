@@ -56,7 +56,7 @@ fun CyberArabicApp(context: Context) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
     val scope = rememberCoroutineScope()
-    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات", "المراجعة", "التقدم", "التدريب", "الثغرات", "الحيل", "الألغاز")
+    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات", "المراجعة", "التقدم", "التدريب", "الثغرات", "الحيل", "الألغاز", "المختبرات")
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(
@@ -81,7 +81,7 @@ fun CyberArabicApp(context: Context) {
                                 onClick = { tab = i },
                                 icon = {
                                     Icon(
-                                        listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment, Icons.Default.Refresh, Icons.Default.Dashboard, Icons.Default.SportsEsports, Icons.Default.Security, Icons.Default.Lightbulb, Icons.Default.Extension)[i],
+                                        listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment, Icons.Default.Refresh, Icons.Default.Dashboard, Icons.Default.SportsEsports, Icons.Default.Security, Icons.Default.Lightbulb, Icons.Default.Extension, Icons.Default.Science)[i],
                                         contentDescription = null
                                     )
                                 },
@@ -140,7 +140,7 @@ fun CyberArabicApp(context: Context) {
                 9 -> ScenarioTrainingScreen(context, Modifier.padding(padding))
                 10 -> VulnerabilitiesScreen(context, Modifier.padding(padding))
                 11 -> ProTechniquesScreen(Modifier.padding(padding))
-                12 -> RealWorldPuzzlesScreen(context, Modifier.padding(padding))
+                12 -> RealWorldPuzzlesScreen(context, Modifier.padding(padding))\n                13 -> PracticalLabsScreen(context, Modifier.padding(padding))
             }
         }
     }
