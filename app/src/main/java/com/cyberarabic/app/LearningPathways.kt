@@ -122,6 +122,7 @@ internal fun LearningPathwaysScreen(
             Column(Modifier.padding(14.dp)) {
                 Text(selected.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(selected.objective)
+                LinkedLearningSources(context, "path:${selected.id}")
                 Spacer(Modifier.height(8.dp))
                 Text("التقدم: $completedCount / ${allLessons.size}", fontWeight = FontWeight.Bold)
                 LinearProgressIndicator(
