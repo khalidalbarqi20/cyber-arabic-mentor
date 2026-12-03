@@ -52,7 +52,7 @@ fun CyberArabicApp(context: Context) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
     val scope = rememberCoroutineScope()
-    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات")
+    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات")
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(
@@ -75,7 +75,7 @@ fun CyberArabicApp(context: Context) {
                             onClick = { tab = i },
                             icon = {
                                 Icon(
-                                    listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings)[i],
+                                    listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment)[i],
                                     contentDescription = null
                                 )
                             },
@@ -112,7 +112,7 @@ fun CyberArabicApp(context: Context) {
                 2 -> ToolLibraryScreen(Modifier.padding(padding))
                 3 -> ResultAnalysisScreen(diagnosticInput, { diagnosticInput = it }, Modifier.padding(padding))
                 4 -> CommandLabScreen(draftCommand, { draftCommand = it }, Modifier.padding(padding))
-                else -> SettingsScreen(
+                5 -> SettingsScreen(
                     endpoint,
                     onEndpoint = { endpoint = it },
                     onSave = {
@@ -127,6 +127,7 @@ fun CyberArabicApp(context: Context) {
                     status = status,
                     modifier = Modifier.padding(padding)
                 )
+                6 -> AssessmentHubScreen(context, Modifier.padding(padding))
             }
         }
     }
