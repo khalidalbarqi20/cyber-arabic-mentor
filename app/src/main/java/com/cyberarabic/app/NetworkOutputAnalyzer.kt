@@ -16,7 +16,7 @@ internal object NetworkOutputAnalyzer {
             .map { it.groupValues[1] + " " + it.groupValues[2] + " " + it.groupValues[3].trim() }
             .toList()
         val nslookupAnswers = nameMatch?.let { match ->
-            Regex("""(?im)^\s*Addresses?\s*:\s*([0-9a-fA-F:.]+)""")
+            Regex("""(?im)^\s*Address(?:es)?\s*:\s*([0-9a-fA-F:.]+)""")
                 .findAll(text.substring(match.range.last + 1))
                 .map { (name ?: "اسم") + " A/AAAA " + it.groupValues[1] }
                 .toList()
