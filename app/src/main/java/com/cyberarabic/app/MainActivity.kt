@@ -755,16 +755,21 @@ private object ChatStore {
 }
 
 private object CyberAssistant {
-    suspend fun answer(conversation: List<ChatLine>, endpoint: String): String = withContext(Dispatchers.IO) {
+    suspend fun answer(conversation: List<ChatLine>, endpoint: String, modelName: String, context: Context): String = withContext(Dispatchers.IO) {
         try {
             val url = URL(endpoint.trim())
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 7000
-                readTimeout = 60000
+                readTimeout = 90000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
+            val recentImagePaths = conversation.takeLast(24)
+                .mapNotNull { it.imagePath }
+                .filter { AssistantImageStore.isManagedPath(context, it) && File(it).isFile }
+                .takeLast(2)
+                .toSet()
             val systemPrompt = """
                 أنت معلّم أمن سيبراني عربي دقيق. أجب بالعربية الواضحة خطوة بخطوة.
                 اشرح الأوامر ومعاملاتها ومخرجاتها والأخطاء. لا تدّع تنفيذ أو فحص شيء.
@@ -772,16 +777,25 @@ private object CyberAssistant {
                 إذا كان الطلب خطراً أو يستهدف طرفاً دون تصريح، ارفض الجزء الضار وقدم بديلاً آمناً.
                 لا تطلب كلمات مرور أو مفاتيح خاصة أو بيانات شخصية.
                 ميّز بين المعلومة المؤكدة والاحتمال، واطلب تفاصيل البيئة عند الحاجة.
+                عند تحليل صورة، صف ما تراه أولاً، وافصل بين الملاحظة والاستنتاج، واذكر ما لا يمكن الجزم به.
             """.trimIndent()
             val payload = JSONObject().apply {
-                put("model", "local-model")
+                put("model", modelName.trim().ifBlank { "local-model" })
                 put("messages", JSONArray().apply {
                     put(JSONObject().put("role", "system").put("content", systemPrompt))
                     conversation.takeLast(24).forEach { line ->
+                        val content: Any = if (line.fromUser && line.imagePath != null && line.imagePath in recentImagePaths) {
+                            val base64 = AssistantImageStore.readBase64(context, line.imagePath)
+                            AssistantVisionPayload.userContent(line.text, AssistantVisionPayload.dataUrl(base64))
+                        } else if (line.imagePath != null && line.imagePath !in recentImagePaths) {
+                            line.text + "\n[صورة أقدم لم تُرسل مجدداً ضمن حد الصور]"
+                        } else {
+                            line.text
+                        }
                         put(
                             JSONObject()
                                 .put("role", if (line.fromUser) "user" else "assistant")
-                                .put("content", line.text)
+                                .put("content", content)
                         )
                     }
                 })
@@ -792,10 +806,14 @@ private object CyberAssistant {
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val response = stream.bufferedReader().use { it.readText() }
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             connection.disconnect()
             if (code !in 200..299) {
-                "تعذر الاتصال: الخادم أعاد HTTP $code.\nتفاصيل الخادم: ${response.take(1200)}\nتحقق من تشغيل llama.cpp وصحة المسار."
+                if (code == 400 && recentImagePaths.isNotEmpty()) {
+                    "الخادم رفض صيغة الصورة أو أن النموذج المحدد لا يدعم الرؤية متعددة الوسائط (HTTP 400).\nتفاصيل الخادم: " + response.take(900) + "\nاختر نموذج Vision وتحقق من دعم الخادم لـ image_url وData URL."
+                } else {
+                    "تعذر الاتصال: الخادم أعاد HTTP $code.\nتفاصيل الخادم: " + response.take(1200) + "\nتحقق من عنوان الخادم وتوافق OpenAI Chat Completions."
+                }
             } else {
                 val json = JSONObject(response)
                 json.optJSONArray("choices")
@@ -806,7 +824,8 @@ private object CyberAssistant {
                     ?: "اتصل الخادم لكنه أعاد استجابة لا تطابق تنسيق OpenAI Chat Completions."
             }
         } catch (e: Exception) {
-            "تعذر الاتصال بالخادم المحلي.\nالسبب: ${e.message ?: e.javaClass.simpleName}\n\nتحقق من تشغيل llama.cpp server، والمنفذ، والمسار /v1/chat/completions. إذا كان الخادم على جهاز آخر، استخدم عنوان IP المحلي لذلك الجهاز بدلاً من 127.0.0.1."
+            "تعذر تجهيز الطلب أو الاتصال بالخادم.\nالسبب: " + (e.message ?: e.javaClass.simpleName) +
+                "\nتحقق من الملف المرفق، وتشغيل خادم النموذج، ودعم النموذج لصيغة الطلب."
         }
     }
 
