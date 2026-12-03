@@ -77,7 +77,7 @@ internal object ResultAnalyzer {
     }
 
     private fun analyzeStructuredOutput(text: String): String? =
-        analyzeNmap(text) ?: analyzePing(text) ?: analyzeIpAddress(text) ?: analyzeHttpStatus(text) ?: analyzeListeningSockets(text) ?: NetworkOutputAnalyzer.analyze(text)
+        analyzeNmap(text) ?: analyzePing(text) ?: analyzeIpAddress(text) ?: analyzeHttpStatus(text) ?: analyzeListeningSockets(text) ?: NetworkOutputAnalyzer.analyze(text) ?: SecurityLogAnalyzer.analyze(text)
 
     private fun analyzeNmap(text: String): String? {
         val rowPattern = Regex("""^\s*(\d+)/(tcp|udp)\s+(open|closed|filtered|open\|filtered)\s+(\S+)(?:\s+(.*))?$""", RegexOption.IGNORE_CASE)
