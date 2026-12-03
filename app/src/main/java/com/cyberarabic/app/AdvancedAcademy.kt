@@ -2,6 +2,7 @@ package com.cyberarabic.app
 
 import android.content.Context
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -98,7 +99,7 @@ fun VulnerabilitiesScreen(context: Context, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
         SectionHeader("الثغرات الشائعة", "مرجع تعليمي دفاعي: المفهوم، المؤشرات، مختبر آمن، الإصلاح، والتحقق. لا تختبر إلا أنظمة تملكها أو لديك تصريح واضح عليها.")
         Text("المكتمل: ${mastered.size} / ${AdvancedAcademyCatalog.vulnerabilities.size}", fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
             areas.forEach { item ->
                 FilterChip(selected = area == item, onClick = { area = item }, label = { Text(item) })
             }
