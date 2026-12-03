@@ -298,7 +298,14 @@ fun PracticalLabsScreen(context: Context, modifier: Modifier = Modifier) {
                     OutlinedButton(onClick = { if (hintLevel < step.hints.size) hintLevel++ }) {
                         Text("تلميح ${hintLevel}/${step.hints.size}")
                     }
-                    Button(onClick = { checked = true }, enabled = selectedAnswer >= 0 && !checked) {
+                    Button(onClick = {
+                        checked = true
+                        if (selectedAnswer == step.correctIndex && step.id !in completed) {
+                            val updated = completed + step.id
+                            completed = updated
+                            prefs.edit().putStringSet("completed_steps", updated).apply()
+                        }
+                    }, enabled = selectedAnswer >= 0 && !checked) {
                         Text("تحقق من إجابتي")
                     }
                 }
@@ -314,10 +321,6 @@ fun PracticalLabsScreen(context: Context, modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(6.dp))
                     Text("مهمتك التطبيقية", fontWeight = FontWeight.SemiBold)
                     Text(step.task)
-                    if (isCorrect && step.id !in completed) {
-                        completed = completed + step.id
-                        prefs.edit().putStringSet("completed_steps", completed).apply()
-                    }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
