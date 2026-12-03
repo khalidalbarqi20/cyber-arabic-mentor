@@ -417,7 +417,23 @@ fun CommandLabScreen(command: String, onCommand: (String) -> Unit, modifier: Mod
     val explanation = remember(command) { CommandExplainer.explain(command) }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("مختبر شرح الأوامر", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("تحليل تعليمي فقط؛ التطبيق لا ينفذ الأوامر.")
+        Text("تحليل تعليمي فقط؛ لا ينفذ هذا الإصدار أي أمر ولا يرسل أوامر إلى Termux.")
+        val safety = remember(command) { CommandSafetyAnalyzer.analyze(command) }
+        Spacer(Modifier.height(10.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.padding(12.dp)) {
+                Text("مراجعة السلامة قبل أي تشغيل", fontWeight = FontWeight.Bold)
+                Text("التصنيف: " + when (safety.risk) {
+                    CommandRisk.READ_ONLY -> "استعلام محلي — منخفض المخاطر نسبياً"
+                    CommandRisk.NETWORK_DIAGNOSTIC -> "تشخيص شبكي — يتطلب تصريحاً"
+                    CommandRisk.REQUIRES_REVIEW -> "يتطلب مراجعة يدوية"
+                    CommandRisk.BLOCKED -> "محظور في قائمة التسليم"
+                })
+                Text(safety.reason)
+                if (safety.detectedShellFeatures.isNotEmpty()) Text("مكوّنات shell: " + safety.detectedShellFeatures.joinToString("، "))
+                Text(if (safety.handoffAllowed) "مؤهل مبدئياً لقائمة السماح المحدودة؛ لا يعني أنه نُفّذ أو سيُنفّذ." else "غير مؤهل للتسليم المباشر إلى Termux.")
+            }
+        }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = command,
