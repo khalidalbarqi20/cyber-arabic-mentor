@@ -49,7 +49,7 @@ fun CyberArabicApp(context: Context) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
     val scope = rememberCoroutineScope()
-    val tabs = listOf("المعلّم", "الأكاديمية", "مختبر الأوامر", "الإعدادات")
+    val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "مختبر الأوامر", "الإعدادات"])
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(
@@ -72,7 +72,7 @@ fun CyberArabicApp(context: Context) {
                             onClick = { tab = i },
                             icon = {
                                 Icon(
-                                    listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Terminal, Icons.Default.Settings)[i],
+                                    listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.Terminal, Icons.Default.Settings)[i],
                                     contentDescription = null
                                 )
                             },
@@ -106,7 +106,8 @@ fun CyberArabicApp(context: Context) {
                     modifier = Modifier.padding(padding)
                 )
                 1 -> AcademyScreen(Modifier.padding(padding))
-                2 -> CommandLabScreen(draftCommand, { draftCommand = it }, Modifier.padding(padding))
+                2 -> ToolsScreen(Modifier.padding(padding))
+                3 -> CommandLabScreen(draftCommand, { draftCommand = it }, Modifier.padding(padding))
                 else -> SettingsScreen(
                     endpoint,
                     onEndpoint = { endpoint = it },
@@ -272,6 +273,61 @@ fun SettingsScreen(
         Text(
             "مهم: يجب تشغيل llama.cpp server وتحميل نموذج محلي أولاً. وجود العنوان وحده لا يعني أن الذكاء الاصطناعي يعمل."
         )
+    }
+}
+
+
+@Composable
+fun ToolsScreen(modifier: Modifier = Modifier) {
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("الكل") }
+    val filtered = remember(query, category) {
+        CyberToolCatalog.tools.filter { tool ->
+            (category == "الكل" || tool.category == category) &&
+                (query.isBlank() || listOf(tool.name, tool.category, tool.platforms, tool.purpose, tool.cost)
+                    .any { it.contains(query.trim(), ignoreCase = true) })
+        }
+    }
+    Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Text("مكتبة الأدوات المجانية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("أدوات حقيقية للتعلم والفحص الدفاعي. اقرأ القيود قبل التثبيت أو الاستخدام.")
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), label = { Text("ابحث باسم الأداة أو وظيفتها") }, singleLine = true)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CyberToolCatalog.categories.forEach { item ->
+                FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item) })
+            }
+        }
+        Text("\${filtered.size} أداة", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+            items(filtered, key = { it.name }) { tool ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(tool.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            AssistChip(onClick = { category = tool.category }, label = { Text(tool.category) })
+                        }
+                        Text(tool.cost, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("الأنظمة: \${tool.platforms}", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(5.dp))
+                        Text(tool.purpose)
+                        Spacer(Modifier.height(6.dp))
+                        Text("مثال تعليمي", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
+                            Text(tool.example, Modifier.fillMaxWidth().padding(8.dp), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Text("ملاحظة وحدود: \${tool.note}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                }
+            }
+            if (filtered.isEmpty()) item { Text("لا توجد نتائج مطابقة. جرّب كلمة بحث أخرى أو اختر «الكل».", Modifier.padding(16.dp)) }
+            item {
+                Text("ملاحظة: كلمة «مجاني» لا تعني أن كل الإضافات أو الخدمات أو الميزات مجانية. بعض الأدوات لها خطط مدفوعة أو قيود حسب النظام. تحقق دائماً من الموقع الرسمي والترخيص قبل التثبيت.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(vertical = 8.dp))
+            }
+        }
     }
 }
 
