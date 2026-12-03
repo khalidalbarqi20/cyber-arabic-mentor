@@ -125,8 +125,8 @@ internal object AssistantImageStore {
 
     fun cleanupUnused(context: Context, referencedPaths: Set<String>) {
         val directory = File(context.filesDir, "assistant-images")
-        val keep = referencedPaths.filter { isManagedPath(context, it) }.toSet()
-        directory.listFiles()?.filter { it.isFile && it.absolutePath !in keep }?.forEach { it.delete() }
+        val keep = referencedPaths.filter { isManagedPath(context, it) }.mapNotNull { runCatching { File(it).canonicalPath }.getOrNull() }.toSet()
+        directory.listFiles()?.filter { it.isFile && runCatching { it.canonicalPath }.getOrNull() !in keep }?.forEach { it.delete() }
     }
 
     fun readBase64(context: Context, path: String): String {
