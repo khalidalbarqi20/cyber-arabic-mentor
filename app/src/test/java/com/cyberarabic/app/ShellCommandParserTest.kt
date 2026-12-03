@@ -43,6 +43,21 @@ class ShellCommandParserTest {
         assertTrue(parsed.warnings.any { it.contains("استبدال أوامر") })
     }
 
+    @Test fun variableAndGlobExpansionAreExplicitlyFlagged() {
+        val variable = ShellCommandParser.parse("ls \"$HOME\"")
+        assertTrue(variable.warnings.any { it.contains("توسعة متغيرات") })
+        val glob = ShellCommandParser.parse("ls *.log")
+        assertTrue(glob.warnings.any { it.contains("glob") })
+    }
+
+    @Test fun shellGroupingIsFlaggedAsUnsupportedSyntax() {
+        val parsed = ShellCommandParser.parse("(ls)")
+        assertTrue(parsed.warnings.any { it.contains("أقواس shell") })
+        val safety = CommandSafetyAnalyzer.analyze("(ls)")
+        assertEquals(CommandRisk.REQUIRES_REVIEW, safety.risk)
+        assertFalse(safety.handoffAllowed)
+    }
+
     @Test fun unclosedQuoteIsReported() {
         val parsed = ShellCommandParser.parse("grep 'unfinished")
         assertTrue(parsed.warnings.contains("اقتباس غير مغلق"))
