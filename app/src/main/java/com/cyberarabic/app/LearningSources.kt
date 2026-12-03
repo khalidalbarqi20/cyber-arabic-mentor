@@ -259,12 +259,18 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
                 single?.let { sharedUris.add(it) }
             }
 
+            var supportedMediaCount = 0
             sharedUris.take(20).forEach { sharedUri ->
                 val mime = context.contentResolver.getType(sharedUri).orEmpty().ifBlank { shared.type.orEmpty() }
                 val mediaType = LearningSourceSharing.mediaTypeForMime(mime)
-                if (mediaType != null) addPickedFileNow(sharedUri, mediaType, mime)
+                if (mediaType != null) {
+                    addPickedFileNow(sharedUri, mediaType, mime)
+                    supportedMediaCount++
+                } else {
+                    message = "تم تجاهل ملف وارد غير مدعوم؛ يدعم التطبيق الصور والفيديو والنصوص والروابط فقط."
+                }
             }
-            if (sharedText.isBlank() && sharedUris.isEmpty()) message = "المشاركة الواردة لا تحتوي نصاً أو ملفاً مدعوماً."
+            if (sharedText.isNullOrBlank() && supportedMediaCount == 0) message = "المشاركة الواردة لا تحتوي نصاً أو ملفاً مدعوماً."
             onShareConsumed()
         } else {
             message = "نوع المشاركة الواردة غير مدعوم."
