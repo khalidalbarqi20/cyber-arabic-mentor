@@ -139,21 +139,29 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
         ) { padding ->
             when (tab) {
                 0 -> AssistantScreen(
-                    messages, input, { input = it }, busy, status,
+                    messages, input, { input = it }, busy, status, pendingImagePath,
+                    onPickImage = { imagePicker.launch("image/*") },
+                    onClearImage = {
+                        AssistantImageStore.delete(context, pendingImagePath)
+                        pendingImagePath = null
+                    },
                     onSend = {
                         val q = input.trim()
-                        if (q.isNotEmpty() && !busy) {
-                            val conversation = messages + ChatLine(true, q)
+                        val imagePath = pendingImagePath
+                        if ((q.isNotEmpty() || imagePath != null) && !busy) {
+                            val prompt = q.ifBlank { "حلل الصورة المرفقة، واشرح ما يظهر فيها وما يمكن استنتاجه وحدود الاستنتاج." }
+                            val conversation = messages + ChatLine(true, prompt, imagePath)
                             messages = conversation
                             ChatStore.save(context, conversation)
                             input = ""
+                            pendingImagePath = null
                             busy = true
                             scope.launch {
-                                val result = CyberAssistant.answer(conversation, endpoint)
+                                val result = CyberAssistant.answer(conversation, endpoint, modelName, context)
                                 val completedConversation = conversation + ChatLine(false, result)
                                 messages = completedConversation
                                 ChatStore.save(context, completedConversation)
-                                status = if (result.startsWith("تعذر الاتصال")) "الخادم غير متصل" else "اكتمل الرد"
+                                status = if (result.startsWith("تعذر الاتصال")) "الخادم غير متصل أو لا يدعم صيغة الطلب" else "اكتمل الرد"
                                 busy = false
                             }
                         }
@@ -166,10 +174,15 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                 4 -> CommandLabScreen(draftCommand, { draftCommand = it }, Modifier.padding(padding))
                 5 -> SettingsScreen(
                     endpoint,
+                    modelName,
                     onEndpoint = { endpoint = it },
+                    onModelName = { modelName = it },
                     onSave = {
-                        prefs.edit().putString("endpoint", endpoint.trim()).apply()
-                        status = "تم حفظ عنوان الخادم على الجهاز"
+                        prefs.edit()
+                            .putString("endpoint", endpoint.trim())
+                            .putString("model_name", modelName.trim().ifBlank { "local-model" })
+                            .apply()
+                        status = "تم حفظ إعدادات الخادم والنموذج على الجهاز"
                     },
                     onTest = {
                         scope.launch {
