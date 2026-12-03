@@ -99,6 +99,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
     var linkingSource by remember { mutableStateOf<LearningSource?>(null) }
     var targetSearch by remember { mutableStateOf("") }
     var mediaUsage by remember { mutableStateOf(LearningMediaFiles.usedBytes(context)) }
+    var backupBusy by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
     fun addSource(source: LearningSource) {
@@ -182,17 +183,20 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
             val sourceSnapshot = sources.toList()
             val linkSnapshot = LearningSourceLinksStore.load(context)
             message = "جارٍ إنشاء نسخة كاملة من المكتبة..."
+            backupBusy = true
             coroutineScope.launch {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        val output = context.contentResolver.openOutputStream(uri) ?: error("تعذر فتح ملف النسخة للكتابة")
-                        output.use { LearningSourcesFullBackup.export(context, sourceSnapshot, linkSnapshot, it) }
+                try {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            val output = context.contentResolver.openOutputStream(uri) ?: error("تعذر فتح ملف النسخة للكتابة")
+                            output.use { LearningSourcesFullBackup.export(context, sourceSnapshot, linkSnapshot, it) }
+                        }
+                    }.onSuccess {
+                        message = "تم إنشاء نسخة كاملة تشمل النصوص والروابط والارتباطات والصور والفيديوهات"
+                    }.onFailure { error ->
+                        message = "فشل إنشاء النسخة الكاملة: ${error.message ?: "خطأ غير معروف"}"
                     }
-                }.onSuccess {
-                    message = "تم إنشاء نسخة كاملة تشمل النصوص والروابط والارتباطات والصور والفيديوهات"
-                }.onFailure { error ->
-                    message = "فشل إنشاء النسخة الكاملة: ${error.message ?: "خطأ غير معروف"}"
-                }
+                } finally { backupBusy = false }
             }
         }
     }
@@ -201,20 +205,23 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
             val sourceSnapshot = sources.toList()
             val linkSnapshot = LearningSourceLinksStore.load(context)
             message = "جارٍ فحص النسخة واستعادة محتوياتها..."
+            backupBusy = true
             coroutineScope.launch {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        val input = context.contentResolver.openInputStream(uri) ?: error("تعذر قراءة ملف النسخة")
-                        input.use { LearningSourcesFullBackup.restore(context, it, sourceSnapshot, linkSnapshot) }
+                try {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            val input = context.contentResolver.openInputStream(uri) ?: error("تعذر قراءة ملف النسخة")
+                            input.use { LearningSourcesFullBackup.restore(context, it, sourceSnapshot, linkSnapshot) }
+                        }
+                    }.onSuccess { restored ->
+                        sources.clear()
+                        sources.addAll(restored.sources)
+                        mediaUsage = LearningMediaFiles.usedBytes(context)
+                        message = "تمت الاستعادة: ${restored.importedSources} مصدر جديد، منها ${restored.importedMedia} مرفقاً. تم الاحتفاظ بمحتوياتك الحالية."
+                    }.onFailure { error ->
+                        message = "تعذرت الاستعادة ولم تُستبدل مكتبتك الحالية: ${error.message ?: "ملف غير صالح"}"
                     }
-                }.onSuccess { restored ->
-                    sources.clear()
-                    sources.addAll(restored.sources)
-                    mediaUsage = LearningMediaFiles.usedBytes(context)
-                    message = "تمت الاستعادة: ${restored.importedSources} مصدر جديد، منها ${restored.importedMedia} مرفقاً. تم الاحتفاظ بمحتوياتك الحالية."
-                }.onFailure { error ->
-                    message = "تعذرت الاستعادة ولم تُستبدل مكتبتك الحالية: ${error.message ?: "ملف غير صالح"}"
-                }
+                } finally { backupBusy = false }
             }
         }
     }
@@ -436,6 +443,17 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
                 }
             },
             confirmButton = { TextButton(onClick = { linkingSource = null }) { Text("إغلاق") } }
+        )
+    }
+    if (backupBusy) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("جارٍ تنفيذ النسخ الاحتياطي") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator()
+                Text("لا تغلق التطبيق أو تحاول تعديل المكتبة حتى تكتمل العملية.")
+            } },
+            confirmButton = { }
         )
     }
     editingSource?.let { current ->
