@@ -316,10 +316,10 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { fullBackupExportLauncher.launch("cyberarabic-learning-library.zip") }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.Archive, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("نسخة كاملة ZIP")
+                Icon(Icons.Default.FileDownload, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("نسخة كاملة ZIP")
             }
             OutlinedButton(onClick = { fullBackupImportLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream", "*/*")) }, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.Unarchive, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("استعادة كاملة")
+                Icon(Icons.Default.FileUpload, contentDescription = null); Spacer(Modifier.width(5.dp)); Text("استعادة كاملة")
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
