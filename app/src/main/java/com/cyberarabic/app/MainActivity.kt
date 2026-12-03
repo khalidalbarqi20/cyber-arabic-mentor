@@ -223,6 +223,9 @@ fun AssistantScreen(
     onInput: (String) -> Unit,
     busy: Boolean,
     status: String,
+    pendingImagePath: String?,
+    onPickImage: () -> Unit,
+    onClearImage: () -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -230,7 +233,7 @@ fun AssistantScreen(
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.padding(12.dp)) {
                 Text("المعلّم الذكي", fontWeight = FontWeight.Bold)
-                Text("اسأل بالعربية، أو أرسل أمراً أو نتيجة فحص أو رسالة خطأ. يتطلب الرد التوليدي تشغيل خادم نموذج محلي.")
+                Text("اسأل بالعربية، أو أرسل أمراً أو نتيجة فحص أو صورة. تحليل الصور يتطلب نموذجاً متعدد الوسائط يدعمه الخادم.")
                 Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
         }
@@ -248,13 +251,28 @@ fun AssistantScreen(
                             else MaterialTheme.colorScheme.surfaceVariant
                         )
                     ) {
-                        Text(msg.text, Modifier.padding(12.dp))
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (!msg.imagePath.isNullOrBlank()) AssistantImagePreview(msg.imagePath)
+                            Text(msg.text)
+                        }
                     }
                 }
             }
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         }
+        if (pendingImagePath != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                AssistantImagePreview(pendingImagePath, Modifier.weight(1f).heightIn(max = 100.dp))
+                Text("صورة جاهزة للإرسال", style = MaterialTheme.typography.labelSmall)
+                IconButton(onClick = onClearImage, enabled = !busy) {
+                    Icon(Icons.Default.Close, contentDescription = "إزالة الصورة")
+                }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPickImage, enabled = !busy) {
+                Icon(Icons.Default.AttachFile, contentDescription = "إرفاق صورة")
+            }
             OutlinedTextField(
                 value = input,
                 onValueChange = onInput,
@@ -262,10 +280,27 @@ fun AssistantScreen(
                 placeholder = { Text("اسأل أو الصق نتيجة أمر…") },
                 maxLines = 4
             )
-            IconButton(onClick = onSend, enabled = !busy && input.isNotBlank()) {
+            IconButton(onClick = onSend, enabled = !busy && (input.isNotBlank() || pendingImagePath != null)) {
                 Icon(Icons.Default.Send, contentDescription = "إرسال")
             }
         }
+    }
+}
+
+@Composable
+private fun AssistantImagePreview(path: String, modifier: Modifier = Modifier) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = path) {
+        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!.asImageBitmap(),
+            contentDescription = "صورة مرفقة",
+            modifier = modifier.fillMaxWidth().heightIn(max = 180.dp),
+            contentScale = ContentScale.Fit
+        )
+    } else {
+        Text("تعذر عرض الصورة أو أن الملف لم يعد متاحاً.", style = MaterialTheme.typography.labelSmall)
     }
 }
 
