@@ -48,12 +48,12 @@ internal object ResultAnalyzer {
             return "لم أتعرف على نمط خطأ معروف في النص.\n\nهذا لا يعني أن النتيجة سليمة. أرسل اسم الأمر كاملاً، وإصدار الأداة، والنص المحيط بالخطأ، ونظام التشغيل. احذف كلمات المرور والرموز السرية وعناوينك الخاصة قبل الإرسال."
         }
         return buildString {
-            append("تم العثور على \${findings.size} مؤشر/مؤشرات محتملة.\n")
+            append("تم العثور على ${findings.size} مؤشر/مؤشرات محتملة.\n")
             findings.forEachIndexed { i, f ->
-                append("\n\${i + 1}. \${f.title} (\${f.confidence})\n")
-                append("التفسير: \${f.explanation}\n")
-                append("ما الذي تتحقق منه: \${f.checks}\n")
-                append("الخطوة الآمنة التالية: \${f.safeNextStep}\n")
+                append("\n${i + 1}. ${f.title} (${f.confidence})\n")
+                append("التفسير: ${f.explanation}\n")
+                append("ما الذي تتحقق منه: ${f.checks}\n")
+                append("الخطوة الآمنة التالية: ${f.safeNextStep}\n")
             }
             append("\nملاحظة: التحليل قائم على مطابقة نصوص شائعة وليس تشخيصاً مؤكداً. قد يحتوي النص على أكثر من مشكلة أو سياق مختلف.")
         }
