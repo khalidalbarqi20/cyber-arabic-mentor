@@ -768,11 +768,10 @@ private object CyberAssistant {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
-            val recentImagePaths = conversation.takeLast(24)
-                .mapNotNull { it.imagePath }
-                .filter { AssistantImageStore.isManagedPath(context, it) && File(it).isFile }
-                .takeLast(2)
-                .toSet()
+            val currentImagePath = conversation.lastOrNull()
+                ?.takeIf { it.fromUser }
+                ?.imagePath
+                ?.takeIf { AssistantImageStore.isManagedPath(context, it) && File(it).isFile }
             val systemPrompt = """
                 أنت معلّم أمن سيبراني عربي دقيق. أجب بالعربية الواضحة خطوة بخطوة.
                 اشرح الأوامر ومعاملاتها ومخرجاتها والأخطاء. لا تدّع تنفيذ أو فحص شيء.
@@ -787,11 +786,11 @@ private object CyberAssistant {
                 put("messages", JSONArray().apply {
                     put(JSONObject().put("role", "system").put("content", systemPrompt))
                     conversation.takeLast(24).forEach { line ->
-                        val content: Any = if (line.fromUser && line.imagePath != null && line.imagePath in recentImagePaths) {
+                        val content: Any = if (line.fromUser && line.imagePath != null && line.imagePath == currentImagePath) {
                             val base64 = AssistantImageStore.readBase64(context, line.imagePath)
                             AssistantVisionPayload.userContent(line.text, AssistantVisionPayload.dataUrl(base64))
-                        } else if (line.imagePath != null && line.imagePath !in recentImagePaths) {
-                            line.text + "\n[صورة أقدم لم تُرسل مجدداً ضمن حد الصور]"
+                        } else if (line.imagePath != null && line.imagePath != currentImagePath) {
+                            line.text + "\n[صورة أُرفقت في رسالة سابقة ولم تُرسل مجدداً؛ أعد إرفاقها إذا أردت تحليلها مرة أخرى]"
                         } else {
                             line.text
                         }
@@ -812,7 +811,7 @@ private object CyberAssistant {
             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             connection.disconnect()
             if (code !in 200..299) {
-                if (code == 400 && recentImagePaths.isNotEmpty()) {
+                if (code == 400 && currentImagePath != null) {
                     "الخادم رفض صيغة الصورة أو أن النموذج المحدد لا يدعم الرؤية متعددة الوسائط (HTTP 400).\nتفاصيل الخادم: " + response.take(900) + "\nاختر نموذج Vision وتحقق من دعم الخادم لـ image_url وData URL."
                 } else {
                     "تعذر الاتصال: الخادم أعاد HTTP $code.\nتفاصيل الخادم: " + response.take(1200) + "\nتحقق من عنوان الخادم وتوافق OpenAI Chat Completions."
