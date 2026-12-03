@@ -7,7 +7,7 @@ import org.junit.Test
 class TrainingAssessmentTest {
     @Test
     fun allSixDomainsHaveEightQuestions() {
-        assertEquals(6, TrainingCatalog.domains.size)
+        assertEquals(11, TrainingCatalog.domains.size)
         TrainingCatalog.domains.forEach { domain ->
             assertEquals("Expected eight questions for $domain", 8, TrainingAssessment.questionsFor(domain).size)
         }

@@ -32,13 +32,13 @@ class ProgressCalculatorTest {
         assertEquals(lessons.size, result.totalLessons)
         assertEquals(12, result.completedLessons)
         assertEquals(12 * 100 / lessons.size, result.completionPercent)
-        assertEquals(6, result.totalDomains)
+        assertEquals(11, result.totalDomains)
         assertEquals(1, result.assessedDomains)
         assertEquals(1, result.passedDomains)
         assertEquals(2, result.assessmentAttempts)
         assertEquals(3, result.dueReviews)
         assertEquals(2, result.weakTopicCount)
-        assertEquals(6, result.domains.size)
+        assertEquals(11, result.domains.size)
         assertTrue(result.domains.first().assessment != null)
     }
 
