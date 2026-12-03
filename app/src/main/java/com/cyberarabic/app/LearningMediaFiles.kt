@@ -55,6 +55,9 @@ internal object LearningMediaFiles {
         }
     }
 
+    fun usedBytes(context: Context): Long =
+        File(context.filesDir, "learning-media").listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+
     fun deleteManaged(context: Context, uriString: String) {
         if (!isManaged(uriString)) return
         val name = Uri.parse(uriString).lastPathSegment ?: return
