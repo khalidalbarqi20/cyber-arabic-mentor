@@ -68,10 +68,10 @@ internal object LearningSourceLinksStore {
 
 @Composable
 internal fun LinkedLearningSources(context: Context, targetKey: String) {
-    val sourceMap = remember(targetKey) { LearningSourceLinksStore.load(context)[targetKey].orEmpty() }
-    if (sourceMap.isEmpty()) return
+    var linkedIds by remember(targetKey) { mutableStateOf(LearningSourceLinksStore.load(context)[targetKey].orEmpty()) }
+    if (linkedIds.isEmpty()) return
     val allSources = remember { LearningSourcesStore.load(context).associateBy { it.id } }
-    val linked = sourceMap.mapNotNull { allSources[it] }
+    val linked = linkedIds.mapNotNull { allSources[it] }
     if (linked.isEmpty()) return
     Spacer(Modifier.height(10.dp))
     Text("مصادر مرتبطة بهذا المحتوى", fontWeight = FontWeight.Bold)
@@ -85,6 +85,10 @@ internal fun LinkedLearningSources(context: Context, targetKey: String) {
                     LearningSourceType.IMAGE -> LearningImagePreview(source.uri)
                     LearningSourceType.VIDEO -> LearningVideoPreview(source.uri)
                 }
+                TextButton(onClick = {
+                    LearningSourceLinksStore.remove(context, targetKey, source.id)
+                    linkedIds = linkedIds.filterNot { it == source.id }
+                }) { Text("إزالة الربط") }
                 if (source.type != LearningSourceType.TEXT) {
                     TextButton(onClick = {
                         runCatching {
