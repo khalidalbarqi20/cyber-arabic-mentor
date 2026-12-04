@@ -15,10 +15,15 @@ private data class IncidentTimelineEvent(
 )
 
 internal object IncidentTimelineAnalyzer {
+    internal const val MAX_INPUT_CHARS = 1_000_000
+    internal const val MAX_EVENTS_PER_SOURCE = 1_000
+    internal const val MAX_DISPLAYED_EVENTS = 100
+
     fun analyze(text: String): String? {
+        val boundedText = text.take(MAX_INPUT_CHARS)
         val events = (
-            windowsEvents(text) + suricataEvents(text) + auditdEvents(text)
-        ).sortedBy { it.timestamp }.takeLast(100)
+            windowsEvents(boundedText) + suricataEvents(boundedText) + auditdEvents(boundedText)
+        ).sortedBy { it.timestamp }.takeLast(MAX_DISPLAYED_EVENTS)
         if (events.size < 2) return null
         val indicatorCounts = events.flatMap { it.indicators }.groupingBy { it }.eachCount()
         val repeatedIndicators = indicatorCounts.filterValues { it > 1 }.keys
@@ -28,6 +33,11 @@ internal object IncidentTimelineAnalyzer {
         return buildString {
             append("خط زمني محلي للأحداث الأمنية")
             append("\nالأحداث المرتبة زمنياً: " + events.size)
+            append("\nالأحداث المعروضة: " + events.size)
+            append("\nحدود الحماية: معالجة أول 1,000,000 حرف كحد أقصى، وبحد أقصى 1,000 حدث لكل مصدر و100 حدث معروض.")
+            if (text.length > MAX_INPUT_CHARS) {
+                append("\nتنبيه: تم اقتطاع الإدخال بعد 1,000,000 حرف؛ قد لا تظهر الأحداث اللاحقة.")
+            }
             append("\nمن: " + formatter.format(Date(events.first().timestamp)))
             append("\nإلى: " + formatter.format(Date(events.last().timestamp)))
             append("\nالمصادر: " + events.map { it.source }.distinct().joinToString("، "))
@@ -45,7 +55,7 @@ internal object IncidentTimelineAnalyzer {
     }
 
     private fun windowsEvents(text: String): List<IncidentTimelineEvent> {
-        val blocks = Regex("""(?is)<Event\b.*?</Event>""").findAll(text).map { it.value }.toList()
+        val blocks = Regex("""(?is)<Event\b.*?</Event>""").findAll(text).take(MAX_EVENTS_PER_SOURCE).map { it.value }.toList()
         val sysmonLabels = mapOf(
             "1" to "إنشاء عملية",
             "3" to "اتصال شبكة",
@@ -69,9 +79,9 @@ internal object IncidentTimelineAnalyzer {
             } else {
                 null
             }
-            val timestampText: String = systemTimestamp ?: utcTimestamp ?: return@mapNotNull null
             val timestamp: Long = (
-                if (isSysmon) parseSysmonTimestamp(timestampText) else parseIsoTimestamp(timestampText)
+                systemTimestamp?.let { if (isSysmon) parseSysmonTimestamp(it) else parseIsoTimestamp(it) }
+                    ?: if (isSysmon) utcTimestamp?.let(::parseSysmonTimestamp) else null
                 ) ?: return@mapNotNull null
             val eventId = Regex("""(?is)<EventID>\s*(\d+)\s*</EventID>""")
                 .find(block)?.groupValues?.get(1) ?: "غير معروف"
@@ -99,11 +109,12 @@ internal object IncidentTimelineAnalyzer {
         if (trimmed.isEmpty()) return emptyList()
         val objects = if (trimmed.startsWith("[")) {
             runCatching { JSONArray(trimmed) }.getOrNull()?.let { array ->
-                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+                (0 until minOf(array.length(), MAX_EVENTS_PER_SOURCE)).mapNotNull { array.optJSONObject(it) }
             }.orEmpty()
         } else {
             val jsonLines = trimmed.lineSequence().map { it.trim() }
                 .filter { it.startsWith("{") && it.endsWith("}") }
+                .take(MAX_EVENTS_PER_SOURCE)
                 .toList()
             if (jsonLines.isNotEmpty()) {
                 jsonLines.mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
@@ -137,8 +148,8 @@ internal object IncidentTimelineAnalyzer {
             val type = Regex("""\btype=(\w+)""").find(line)?.groupValues?.get(1) ?: "AUDIT"
             val address = Regex("""\baddr=([0-9a-fA-F:.]+)""").find(line)?.groupValues?.get(1)
             Triple(seconds * 1000L + fraction, serial, type to address)
-        }.groupBy { it.first to it.second }
-        return grouped.map { (key, records) ->
+        }.take(MAX_EVENTS_PER_SOURCE * 5).groupBy { it.first to it.second }
+        return grouped.entries.take(MAX_EVENTS_PER_SOURCE).map { (key, records) ->
             val types = records.map { it.third.first }.distinct()
             val indicators = records.mapNotNull { it.third.second }.toSet()
             IncidentTimelineEvent(key.first, "Linux auditd", "serial " + key.second + " — " + types.joinToString("/"), indicators)
