@@ -23,14 +23,15 @@ class ScenarioTrainingTest {
         scenarios.forEach { scenario ->
             assertTrue(scenario.choices.size >= 3)
             assertTrue(scenario.correctIndex in scenario.choices.indices)
-            assertTrue(scenario.hint.isNotBlank())
+            assertTrue(scenario.hints.size >= 3)
+            assertTrue(scenario.hints.all { it.isNotBlank() })
             assertTrue(scenario.explanation.isNotBlank())
             assertTrue(scenario.practicalTask.isNotBlank())
         }
     }
 
     @Test
-    fun catalogContainsSixteenScenarios() {
+    fun catalogContainsSixteenScenariosWithThreeProgressiveHints() {
         assertEquals(16, ScenarioTrainingCatalog.challenges.size)
     }
 
