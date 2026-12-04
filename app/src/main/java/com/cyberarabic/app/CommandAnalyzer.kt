@@ -3,11 +3,11 @@ package com.cyberarabic.app
 /** محلل تعليمي ساكن، لا يشغّل الأوامر ولا يقيّم توسعات shell. */
 internal object CommandAnalyzer {
     fun explain(raw: String): String {
-        val input = raw.trim()
-        if (input.isEmpty()) return "اكتب أمراً لعرض تحليله."
-        if (input.length > ShellCommandParser.MAX_INPUT_CHARS) {
+        if (raw.length > ShellCommandParser.MAX_INPUT_CHARS) {
             return "الأمر تجاوز حد التحليل البالغ 4096 حرفاً. اختصره إلى الأمر والخيارات الضرورية فقط."
         }
+        val input = raw.trim()
+        if (input.isEmpty()) return "اكتب أمراً لعرض تحليله."
         val parsed = ShellCommandParser.parse(input)
         val sections = parsed.segments.mapIndexed { index, segment ->
             val previous = parsed.operators.getOrNull(index - 1)
