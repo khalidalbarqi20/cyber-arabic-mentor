@@ -67,7 +67,7 @@ class IncidentTimelineAnalyzerTest {
 
     @Test fun timelineOutputNeverDisplaysMoreThanConfiguredEventLimit() {
         val event = """<Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>1</EventID></System><EventData><Data Name="UtcTime">2026-12-04 10:00:00.000</Data></EventData></Event>"""
-        val raw = (1..(IncidentTimelineAnalyzer.MAX_EVENTS_PER_SOURCE + 5)).joinToString("\\n") { event }
+        val raw = (1..(IncidentTimelineAnalyzer.MAX_EVENTS_PER_SOURCE + 5)).joinToString("\n") { event }
 
         val result = IncidentTimelineAnalyzer.analyze(raw) ?: error("Expected bounded timeline")
         assertTrue(result.contains("الأحداث المعروضة: 100"))
@@ -78,7 +78,7 @@ class IncidentTimelineAnalyzerTest {
     @Test fun parserCapsEventsPerSourceBeforeSortingAndDisplay() {
         val ordinary = """<Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>1</EventID></System><EventData><Data Name="UtcTime">2026-12-04 10:00:00.000</Data></EventData></Event>"""
         val beyondCap = """<Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>25</EventID></System><EventData><Data Name="UtcTime">2026-12-04 11:00:00.000</Data></EventData></Event>"""
-        val raw = (1..IncidentTimelineAnalyzer.MAX_EVENTS_PER_SOURCE).joinToString("\\n") { ordinary } + "\\n" + beyondCap
+        val raw = (1..IncidentTimelineAnalyzer.MAX_EVENTS_PER_SOURCE).joinToString("\n") { ordinary } + "\n" + beyondCap
 
         val result = IncidentTimelineAnalyzer.analyze(raw) ?: error("Expected capped timeline")
         assertTrue(result.contains("الأحداث المعروضة: 100"))
