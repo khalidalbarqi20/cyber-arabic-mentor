@@ -5,7 +5,7 @@ internal object NetworkOutputAnalyzer {
         analyzeDns(text) ?: analyzeTraceroute(text) ?: analyzeWindowsIpConfig(text) ?: analyzeWindowsNetstat(text)
 
     private fun analyzeDns(text: String): String? {
-        val dnsHeader = Regex("""(?im)^\s*(?:Server:|SERVER:|;;\s*SERVER:)""").containsMatchIn(text)
+        val dnsHeader = Regex("""(?im)^\s*(?:Server|;;\s*SERVER):""").containsMatchIn(text)
         val answerHeader = Regex("""(?im)^\s*;;\s*ANSWER SECTION:""").containsMatchIn(text)
         val nameMatch = Regex("""(?im)^\s*Name:\s*(\S+)""").find(text)
         val name = nameMatch?.groupValues?.get(1)
