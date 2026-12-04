@@ -13,7 +13,8 @@ internal object IncidentReportFormatter {
         analysis: String,
         includeRawInput: Boolean,
         generatedAtMillis: Long = System.currentTimeMillis(),
-        redactSensitive: Boolean = false
+        redactSensitive: Boolean = false,
+        includeIntegrityFooter: Boolean = true
     ): String {
         val safeAnalysis = if (redactSensitive) SensitiveDataRedactor.redact(analysis).text else analysis
         val boundedRawInput = rawInput.take(MAX_RAW_INPUT_CHARS)
@@ -21,7 +22,7 @@ internal object IncidentReportFormatter {
         val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }
-        return buildString {
+        val report = buildString {
             appendLine("# تقرير تحليل CyberArabic")
             appendLine()
             appendLine("وقت الإنشاء: " + formatter.format(Date(generatedAtMillis)))
@@ -62,6 +63,11 @@ internal object IncidentReportFormatter {
             } else {
                 appendLine("- لم يُفعّل الإخفاء الآلي؛ راجع التقرير قبل مشاركته بعناية فقد يحتوي على أسماء مستخدمين وعناوين IP ومسارات داخلية وأسرار.")
             }
+        }
+        return if (includeIntegrityFooter) {
+            IncidentReportIntegrity.appendSha256Footer(report)
+        } else {
+            report
         }
     }
 }
