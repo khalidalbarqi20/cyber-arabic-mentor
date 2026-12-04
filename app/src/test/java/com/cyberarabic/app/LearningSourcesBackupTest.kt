@@ -37,11 +37,36 @@ class LearningSourcesBackupTest {
         assertThrows(IllegalArgumentException::class.java) { LearningSourcesBackup.decode(raw) }
     }
 
-    @Test fun ignoresInvalidLinksAndBlankNotes() {
-        val array = org.json.JSONArray()
-            .put(org.json.JSONObject().put("type", "LINK").put("title", "خطر").put("content", "javascript:alert(1)"))
-            .put(org.json.JSONObject().put("type", "TEXT").put("title", "فارغ").put("content", " "))
-        val raw = org.json.JSONObject().put("formatVersion", 1).put("sources", array).toString()
-        assertTrue(LearningSourcesBackup.decode(raw).sources.isEmpty())
+    @Test fun rejectsInvalidLinksAndBlankNotesInsteadOfSilentlyDroppingThem() {
+        val invalidLink = org.json.JSONObject()
+            .put("type", "LINK").put("title", "خطر").put("content", "javascript:alert(1)")
+        val rawLink = org.json.JSONObject().put("formatVersion", 1)
+            .put("sources", org.json.JSONArray().put(invalidLink)).toString()
+        assertThrows(IllegalArgumentException::class.java) { LearningSourcesBackup.decode(rawLink) }
+
+        val blankNote = org.json.JSONObject()
+            .put("type", "TEXT").put("title", "فارغ").put("content", " ")
+        val rawText = org.json.JSONObject().put("formatVersion", 1)
+            .put("sources", org.json.JSONArray().put(blankNote)).toString()
+        assertThrows(IllegalArgumentException::class.java) { LearningSourcesBackup.decode(rawText) }
+    }
+
+    @Test fun rejectsOversizedFieldsWithoutTruncatingImportedContent() {
+        val oversized = org.json.JSONObject()
+            .put("id", "x1").put("type", "TEXT").put("title", "عنوان")
+            .put("content", "م".repeat(20001)).put("category", "شبكات")
+        val raw = org.json.JSONObject().put("formatVersion", 1)
+            .put("sources", org.json.JSONArray().put(oversized)).toString()
+        assertThrows(IllegalArgumentException::class.java) { LearningSourcesBackup.decode(raw) }
+    }
+
+    @Test fun rejectsMalformedRecordsAndUnknownSourceTypes() {
+        val malformed = org.json.JSONObject().put("formatVersion", 1)
+            .put("sources", org.json.JSONArray().put("not-an-object")).toString()
+        assertThrows(IllegalArgumentException::class.java) { LearningSourcesBackup.decode(malformed) }
+
+        val unknown = org.json.JSONObject().put("formatVersion", 1)
+            .put("sources", org.json.JSONArray().put(org.json.JSONObject().put("type", "UNKNOWN"))).toString()
+        assertThrows(IllegalArgumentException::class.java) { LearningSourcesBackup.decode(unknown) }
     }
 }
