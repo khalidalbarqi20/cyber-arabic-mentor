@@ -84,17 +84,25 @@ internal fun CyberRangeHomeScreen(context: Context, onNavigate: (Int) -> Unit, o
             Text("مسارات التدريب", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("اختر مجالاً", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         }
-        tracks.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { track ->
-                    Card(Modifier.weight(1f).heightIn(min = 132.dp).clickable { onNavigate(track.destination) }, colors = CardDefaults.cardColors(containerColor = RangeSurface), shape = MaterialTheme.shapes.large) {
-                        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(track.icon, contentDescription = null, tint = track.color)
-                            Text(track.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text(track.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("فتح المسار ←", color = track.color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = when {
+                maxWidth >= 900.dp -> 3
+                maxWidth >= 600.dp -> 2
+                else -> 1
+            }
+            tracks.chunked(columns).forEach { pair ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { track ->
+                        Card(Modifier.weight(1f).heightIn(min = 132.dp).clickable { onNavigate(track.destination) }, colors = CardDefaults.cardColors(containerColor = RangeSurface), shape = MaterialTheme.shapes.large) {
+                            Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(track.icon, contentDescription = null, tint = track.color)
+                                Text(track.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(track.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("فتح المسار ←", color = track.color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
+                    repeat(columns - pair.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -129,20 +137,27 @@ internal fun CyberRangeHomeScreen(context: Context, onNavigate: (Int) -> Unit, o
                 RangeTrack("مخطط الدراسة", "جدولة التعلم", Icons.Default.DateRange, RangeAmber, 23),
                 RangeTrack("أمن السحابة", "Cloud وContainers", Icons.Default.Cloud, RangeCyan, 24)
             )
-            more.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { track ->
-                        OutlinedCard(Modifier.weight(1f).clickable { onNavigate(track.destination) }) {
-                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(track.icon, tint = track.color, contentDescription = null)
-                                Column(Modifier.weight(1f)) {
-                                    Text(track.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                    Text(track.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = when {
+                    maxWidth >= 900.dp -> 3
+                    maxWidth >= 600.dp -> 2
+                    else -> 1
+                }
+                more.chunked(columns).forEach { pair ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { track ->
+                            OutlinedCard(Modifier.weight(1f).clickable { onNavigate(track.destination) }) {
+                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(track.icon, tint = track.color, contentDescription = null)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(track.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                        Text(track.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
                         }
+                        repeat(columns - pair.size) { Spacer(Modifier.weight(1f)) }
                     }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -184,7 +199,7 @@ internal fun CyberRangeMissionScreen(context: Context, onRunCommand: (String) ->
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton(onClick = { onRunCommand("") }) { Text("← العودة للرئيسية") }
         Text("MISSION 01 / LINUX", color = RangeMint, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        Text("استطلاع بيئة Linux", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("فحص بيئة Termux المحلية", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("مهمة عملية على جهازك — أوامر حقيقية عبر Termux، وليست نتائج محاكاة.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         LinearProgressIndicator(progress = { completed.size.toFloat() / rangeMissionSteps.size.toFloat() }, Modifier.fillMaxWidth(), color = RangeMint)
         Text(completed.size.toString() + " من " + rangeMissionSteps.size + " خطوات مكتملة", color = RangeMint, style = MaterialTheme.typography.labelMedium)
@@ -193,7 +208,7 @@ internal fun CyberRangeMissionScreen(context: Context, onRunCommand: (String) ->
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.EmojiEvents, tint = RangeMint, contentDescription = null)
                     Text("اكتملت المهمة", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("جمعت معلومات أساسية عن Termux والنظام والشبكة المحلية.", color = Color.White)
+                    Text("جمعت معلومات أساسية عن بيئة Termux والنظام المحلي.", color = Color.White)
                 }
             }
         } else {
