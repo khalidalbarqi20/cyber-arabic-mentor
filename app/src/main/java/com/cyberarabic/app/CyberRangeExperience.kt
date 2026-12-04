@@ -39,8 +39,6 @@ private data class RangeTrack(val title: String, val detail: String, val icon: I
 
 @Composable
 internal fun CyberRangeHomeScreen(context: Context, onNavigate: (Int) -> Unit, onOpenMission: () -> Unit, modifier: Modifier = Modifier) {
-    val prefs = remember(context) { context.getSharedPreferences("cyber_arabic_settings", Context.MODE_PRIVATE) }
-    val completed = remember { prefs.getStringSet("range_mission_completed", emptySet())?.size ?: 0 }
     var showMore by remember { mutableStateOf(false) }
     val tracks = listOf(
         RangeTrack("الشبكات", "واجهات ومسارات وتشخيص", Icons.Default.Lan, RangeCyan, 17),
