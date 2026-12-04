@@ -4,6 +4,8 @@ import java.security.MessageDigest
 
 /** Pure validation rules shared by ZIP import/export and JVM unit tests. */
 internal object LearningSourcesFullBackupRules {
+    private const val MAX_SOURCES = 2000
+    private const val MAX_LINKS = 20000
     private const val MAX_TITLE_CHARS = 120
     private const val MAX_CATEGORY_CHARS = 60
     private const val MAX_TEXT_CHARS = 20000
@@ -21,6 +23,12 @@ internal object LearningSourcesFullBackupRules {
 
     fun registerUniqueArchiveEntry(name: String, seen: MutableSet<String>): Boolean =
         seen.add(name)
+
+    fun canMergeSourceCounts(existingCount: Int, importedCount: Int): Boolean =
+        existingCount >= 0 && importedCount >= 0 &&
+            existingCount <= MAX_SOURCES && importedCount <= MAX_SOURCES - existingCount
+
+    fun isWithinLinkCount(totalLinks: Long): Boolean = totalLinks in 0L..MAX_LINKS.toLong()
 
     fun isWithinMediaLimits(itemBytes: Long, totalBytes: Long): Boolean =
         itemBytes in 1..MAX_VIDEO_BYTES && totalBytes in 1..MAX_TOTAL_MEDIA_BYTES

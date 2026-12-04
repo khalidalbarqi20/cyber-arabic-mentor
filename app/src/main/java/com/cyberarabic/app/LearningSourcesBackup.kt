@@ -57,7 +57,7 @@ internal object LearningSourcesBackup {
         require(array.length() <= MAX_ITEMS) { "عدد المصادر يتجاوز الحد المسموح" }
         val imported = mutableListOf<LearningSource>()
         var skipped = root.optInt("skippedAttachmentCount", 0)
-        require(skipped >= 0) { "عدد المرفقات المستثناة غير صالح" }
+        require(skipped in 0..MAX_ITEMS) { "عدد المرفقات المستثناة غير صالح" }
         if (root.has("sourceCount")) {
             require(root.optInt("sourceCount", -1) == array.length()) { "عدد المصادر لا يطابق محتوى النسخة" }
         }
@@ -68,6 +68,7 @@ internal object LearningSourcesBackup {
                 ?: throw IllegalArgumentException("نوع مصدر غير معروف عند العنصر ${index + 1}")
             if (type == LearningSourceType.IMAGE || type == LearningSourceType.VIDEO) {
                 skipped++
+                require(skipped <= MAX_ITEMS) { "عدد المرفقات المستثناة يتجاوز الحد المسموح" }
                 continue
             }
             require(type == LearningSourceType.TEXT || type == LearningSourceType.LINK) {
