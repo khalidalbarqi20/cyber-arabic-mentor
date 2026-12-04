@@ -18,11 +18,11 @@ internal object CommandSafetyAnalyzer {
     private val blockedCommands = setOf("rm", "rmdir", "dd", "mkfs", "fdisk", "parted", "wipefs", "shutdown", "reboot", "poweroff", "kill", "killall", "pkill", "su", "sudo", "mount", "umount", "iptables", "nft")
 
     fun analyze(raw: String): CommandSafetyReport {
+        if (raw.length > ShellCommandParser.MAX_INPUT_CHARS) {
+            return report(raw.take(80), "", CommandRisk.BLOCKED, "الأمر تجاوز حد التحليل البالغ 4096 حرفاً؛ لن يتم تسليمه إلى Termux.", emptyList())
+        }
         val input = raw.trim()
         if (input.isEmpty()) return report("", "", CommandRisk.BLOCKED, "لا يوجد أمر لتحليله.", emptyList())
-        if (input.length > ShellCommandParser.MAX_INPUT_CHARS) {
-            return report(input.take(80), "", CommandRisk.BLOCKED, "الأمر تجاوز حد التحليل البالغ 4096 حرفاً؛ لن يتم تسليمه إلى Termux.", emptyList())
-        }
         val parsed = ShellCommandParser.parse(input)
         val features = buildList {
             parsed.operators.forEach { op ->
