@@ -133,7 +133,7 @@ internal class MissionEngine private constructor(
     private fun find(arguments: List<String>): String {
         val path = resolvePath(arguments.firstOrNull { !it.startsWith("-") } ?: ".")
         val nameIndex = arguments.indexOf("-name")
-        val pattern = if (nameIndex >= 0) arguments.getOrNull(nameIndex + 1)?.trim('"', ''') else null
+        val pattern = if (nameIndex >= 0) arguments.getOrNull(nameIndex + 1)?.trim('"', '\'') else null
         val matches = files.keys.filter { it == path || it.startsWith(path.trimEnd('/') + "/") }
             .filter { pattern == null || globMatch(it.substringAfterLast('/'), pattern) }
             .sorted()
