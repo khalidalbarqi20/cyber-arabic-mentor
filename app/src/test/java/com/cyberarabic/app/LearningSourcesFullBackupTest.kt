@@ -24,6 +24,16 @@ class LearningSourcesFullBackupTest {
         assertFalse(LearningSourcesFullBackupRules.registerUniqueArchiveEntry("media/a.jpg", seen))
     }
 
+    @Test fun preventsRestoreFromExceedingLibraryAndLinkLimits() {
+        assertTrue(LearningSourcesFullBackupRules.canMergeSourceCounts(1000, 1000))
+        assertFalse(LearningSourcesFullBackupRules.canMergeSourceCounts(1500, 501))
+        assertFalse(LearningSourcesFullBackupRules.canMergeSourceCounts(2001, 0))
+        assertFalse(LearningSourcesFullBackupRules.canMergeSourceCounts(-1, 1))
+        assertTrue(LearningSourcesFullBackupRules.isWithinLinkCount(20000))
+        assertFalse(LearningSourcesFullBackupRules.isWithinLinkCount(20001))
+        assertFalse(LearningSourcesFullBackupRules.isWithinLinkCount(-1))
+    }
+
     @Test fun enforcesPerFileAndAggregateMediaLimits() {
         val maxVideo = 250L * 1024 * 1024
         val maxTotal = 500L * 1024 * 1024
