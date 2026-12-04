@@ -30,5 +30,6 @@ class LearningSourceSharingTest {
         assertEquals(LearningSourceType.VIDEO, LearningSourceSharing.mediaTypeForMime("video/mp4"))
         assertEquals(LearningSourceType.IMAGE, LearningSourceSharing.mediaTypeForMime("IMAGE/JPEG"))
         assertNull(LearningSourceSharing.mediaTypeForMime("application/pdf"))
+        assertNull(LearningSourceSharing.mediaTypeForMime("image/" + "x".repeat(200)))
     }
 }
