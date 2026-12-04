@@ -18,7 +18,7 @@ internal object SensitiveDataRedactor {
     private val rules = listOf(
         "بيانات اعتماد HTTP" to Regex("""(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+"""),
         "كلمات مرور ومفاتيح" to Regex(
-            """(?i)(["']?(?:password|passwd|pwd|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|token)["']?\s*[:=]\s*["']?)[^"' \t\r\n,;&}]+"""
+            """(?i)(["']?(?:password|passwd|pwd|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|token)["']?\\s*[:=]\\s*)(?:"(?:\\\\.|[^"])*"|'(?:\\\\.|[^'])*'|[^,\\s;&}]+)"""
         ),
         "مفاتيح GitHub" to Regex("""\bgh[pousr]_[A-Za-z0-9_]{20,}\b"""),
         "مفاتيح AWS" to Regex("""\bAKIA[0-9A-Z]{16}\b"""),
@@ -50,7 +50,7 @@ internal object SensitiveDataRedactor {
                         }
                         "كلمات مرور ومفاتيح" -> {
                             val prefix = match.groupValues[1]
-                            prefix + "[REDACTED]"
+                            prefix + "\"[REDACTED]\""
                         }
                         "بيانات دخول داخل URL" -> match.groupValues[1] + "[REDACTED]@"
                         else -> "[REDACTED]"
