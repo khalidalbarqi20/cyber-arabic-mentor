@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "linux-files-001",
+  "title": "الملف الاحتياطي المكشوف",
+  "domain": "Linux والملفات",
+  "level": "مبتدئ",
+  "description": "تحقيق داخل مشروع وهمي لاكتشاف اعتماد تجريبي في نسخة احتياطية، وإثبات أثره محاكاةً، ثم إصلاحه والتحقق من الإصلاح.",
+  "phases": ["DISCOVER", "ANALYZE", "EXPLOIT", "REMEDIATE", "VERIFY", "REPORT"],
+  "hints": [
+    {
+      "discover": "ابدأ بـ ls -la ثم استعرض مجلد project. ابحث عن الملفات المخفية والنسخ الاحتياطية.",
+      "analyze": "اقرأ README.txt ثم استخدم grep -R DEMO_API_KEY project للبحث عن موضع المفتاح التجريبي.",
+      "exploit": "بعد العثور على المفتاح وقراءة النسخة الاحتياطية، استخدم lab simulate-leak. هذه محاكاة لا تتصل بأي نظام.",
+      "remediate": "نفّذ lab rotate-demo-key لتدوير المفتاح الوهمي وإزالة قيمته من النسخة الاحتياطية.",
+      "verify": "استخدم lab verify للتأكد من خلو النسخة الاحتياطية من قيمة المفتاح.",
+      "report": "أنشئ التقرير النهائي باستخدام lab report.",
+      "complete": "اكتملت المهمة. راجع التقرير وأعد المهمة إذا أردت التدريب مرة أخرى."
+    }
+  ],
+  "world": {
+    "cwd": "/home/analyst",
+    "user": "analyst",
+    "files": {
+      "/home/analyst/README.txt": "CyberArabic Training Project\nالمختبر: linux-files-001\nالهدف: راجع ملفات المشروع وابحث عن نسخة احتياطية غير آمنة.\nكل البيانات وهمية ولا تمثل أسراراً حقيقية.",
+      "/home/analyst/project/app.py": "APP_NAME=training-demo\nMODE=development\n",
+      "/home/analyst/project/config.ini": "[app]\nname=training-demo\nbackup_enabled=true\n",
+      "/home/analyst/project/.env": "APP_MODE=demo\nDEMO_API_KEY=ACTIVE-DEMO-KEY-1234\n",
+      "/home/analyst/project/.env.bak": "APP_MODE=demo\nDEMO_API_KEY=ACTIVE-DEMO-KEY-1234\n# نسخة احتياطية قديمة",
+      "/home/analyst/project/logs/auth.log": "2026-12-04T10:01:02Z user=analyst event=login result=success\n2026-12-04T10:03:11Z user=guest event=login result=denied\n"
+    }
+  },
+  "objectives": [
+    {"id":"discover_project","phase":"DISCOVER","condition":"list_project"},
+    {"id":"find_dummy_key","phase":"ANALYZE","condition":"find_dummy_key"},
+    {"id":"simulate_exposure","phase":"EXPLOIT","condition":"simulate_exposure"},
+    {"id":"rotate_key","phase":"REMEDIATE","condition":"rotate_key"},
+    {"id":"verify_fix","phase":"VERIFY","condition":"verify_fix"},
+    {"id":"write_report","phase":"REPORT","condition":"write_report"}
+  ],
+  "safety": {
+    "execution": "simulated_only",
+    "network": false,
+    "host_filesystem": false,
+    "real_credentials": false
+  }
+}
