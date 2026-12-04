@@ -14,8 +14,8 @@ class MissionEngineTest {
       }},
       "triggers":[
         {"command":"ls","path":"/home/analyst","fromPhase":"DISCOVER","setFlag":"project_entered","nextPhase":"ANALYZE"},
-        {"command":"grep","path":"/home/analyst/project","contains":"DEMO_API_KEY","fromPhase":"ANALYZE","setFlag":"dummy_key_found","evidence":"found","nextPhase":"EXPLOIT"},
-        {"command":"cat","path":"/home/analyst/project/.env.bak","fromPhase":"EXPLOIT","setFlag":"backup_read","evidence":"backup"}
+        {"command":"grep","path":"/home/analyst/project","contains":"DEMO_API_KEY","fromPhase":"ANALYZE","setFlag":"dummy_key_found","evidence":"found"},
+        {"command":"cat","path":"/home/analyst/project/.env.bak","fromPhase":"ANALYZE","setFlag":"backup_read","evidence":"backup","nextPhase":"EXPLOIT"}
       ],
       "actions":{
         "simulate-leak":{"requiresPhase":"EXPLOIT","requiresFlags":["dummy_key_found","backup_read"],"setFlags":["exposure_simulated"],"nextPhase":"REMEDIATE","output":"simulated"},
