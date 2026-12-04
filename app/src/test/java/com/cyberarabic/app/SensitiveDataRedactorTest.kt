@@ -111,6 +111,13 @@ class SensitiveDataRedactorTest {
         assertEquals(3, result.categoryCounts["عناوين IPv6"])
     }
 
+
+    @Test fun doesNotMisclassifyMacAddressAsIpv6() {
+        val result = SensitiveDataRedactor.redact("mac=AA:BB:CC:DD:EE:FF")
+        assertEquals(1, result.categoryCounts["عناوين MAC"])
+        assertFalse(result.categoryCounts.containsKey("عناوين IPv6"))
+    }
+
     @Test fun leavesOrdinaryDiagnosticTextReadable() {
         val source = "TCP 443 is open; request returned HTTP 200."
         val result = SensitiveDataRedactor.redact(source)
