@@ -3,7 +3,15 @@ package com.cyberarabic.app
 internal data class RedactionResult(
     val text: String,
     val redactionCount: Int,
-    val categories: Set<String>
+    val categories: Set<String>,
+    val categoryCounts: Map<String, Int> = emptyMap()
+)
+
+internal data class RedactionPreview(
+    val redactedText: String,
+    val redactionCount: Int,
+    val categoryCounts: Map<String, Int>,
+    val rawInputTruncated: Boolean
 )
 
 internal object SensitiveDataRedactor {
@@ -26,9 +34,11 @@ internal object SensitiveDataRedactor {
         var output = input
         var total = 0
         val applied = linkedSetOf<String>()
+        val categoryCounts = linkedMapOf<String, Int>()
         rules.forEach { (category, pattern) ->
             val matches = pattern.findAll(output).count()
             if (matches > 0) {
+                categoryCounts[category] = matches
                 output = pattern.replace(output) { match ->
                     when (category) {
                         "بيانات اعتماد HTTP" -> {
@@ -47,6 +57,38 @@ internal object SensitiveDataRedactor {
                 applied += category
             }
         }
-        return RedactionResult(output, total, applied)
+        return RedactionResult(output, total, applied, categoryCounts)
+    }
+
+    fun preview(rawInput: String, analysis: String, includeRawInput: Boolean): RedactionPreview {
+        val safeAnalysis = redact(analysis)
+        val boundedRaw = rawInput.take(IncidentReportFormatter.MAX_RAW_INPUT_CHARS)
+        val safeRaw = if (includeRawInput) redact(boundedRaw) else null
+        val counts = linkedMapOf<String, Int>()
+        safeAnalysis.categoryCounts.forEach { (category, count) -> counts[category] = (counts[category] ?: 0) + count }
+        safeRaw?.categoryCounts?.forEach { (category, count) -> counts[category] = (counts[category] ?: 0) + count }
+        val analysisSample = safeAnalysis.text.take(400)
+        val rawSample = safeRaw?.text?.take(800)
+        val previewText = buildString {
+            append("ملخص التحليل بعد الإخفاء:\n")
+            append(analysisSample.ifBlank { "لا توجد نتيجة تحليل." })
+            if (safeAnalysis.text.length > analysisSample.length) append("\n[عينة مختصرة من ملخص التحليل]")
+            if (safeRaw != null) {
+                append("\n\nالنص الأصلي بعد الإخفاء:\n")
+                append(rawSample.orEmpty())
+                if (safeRaw.text.length > rawSample.orEmpty().length) append("\n[عينة مختصرة من النص المنقح]")
+                if (rawInput.length > IncidentReportFormatter.MAX_RAW_INPUT_CHARS) {
+                    append("\n[تم اقتطاع المعالجة عند 100,000 حرف]")
+                }
+            } else {
+                append("\n\nلم يتم تضمين النص الأصلي في المعاينة.")
+            }
+        }
+        return RedactionPreview(
+            redactedText = previewText,
+            redactionCount = counts.values.sum(),
+            categoryCounts = counts,
+            rawInputTruncated = includeRawInput && rawInput.length > IncidentReportFormatter.MAX_RAW_INPUT_CHARS
+        )
     }
 }

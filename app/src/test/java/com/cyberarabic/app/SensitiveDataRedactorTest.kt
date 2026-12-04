@@ -35,6 +35,54 @@ class SensitiveDataRedactorTest {
         assertFalse(result.text.contains("AKIA1234567890ABCDEF"))
     }
 
+
+    @Test fun redactionResultReportsCountsByCategory() {
+        val result = SensitiveDataRedactor.redact(
+            "ip=10.0.0.1 email=person@example.com password=secret"
+        )
+        assertEquals(3, result.redactionCount)
+        assertEquals(1, result.categoryCounts["عناوين IPv4"])
+        assertEquals(1, result.categoryCounts["عناوين بريد"])
+        assertEquals(1, result.categoryCounts["كلمات مرور ومفاتيح"])
+    }
+
+    @Test fun previewContainsOnlyRedactedContentAndReportsCategories() {
+        val preview = SensitiveDataRedactor.preview(
+            rawInput = "password=private-value from 192.168.10.20",
+            analysis = "اتصال من 192.168.10.20",
+            includeRawInput = true
+        )
+        assertFalse(preview.redactedText.contains("private-value"))
+        assertFalse(preview.redactedText.contains("192.168.10.20"))
+        assertTrue(preview.redactedText.contains("[REDACTED]"))
+        assertTrue(preview.redactionCount >= 2)
+        assertTrue(preview.categoryCounts.containsKey("كلمات مرور ومفاتيح"))
+    }
+
+    @Test fun previewOmitsRawInputWhenNotSelected() {
+        val preview = SensitiveDataRedactor.preview(
+            rawInput = "password=private-value",
+            analysis = "تحليل محلي",
+            includeRawInput = false
+        )
+        assertFalse(preview.redactedText.contains("private-value"))
+        assertTrue(preview.redactedText.contains("لم يتم تضمين النص الأصلي"))
+        assertEquals(0, preview.redactionCount)
+    }
+
+
+    @Test fun previewReservesSpaceForRawExcerptEvenWhenAnalysisIsLong() {
+        val preview = SensitiveDataRedactor.preview(
+            rawInput = "password=raw-secret",
+            analysis = "تحليل طويل ".repeat(200),
+            includeRawInput = true
+        )
+        assertTrue(preview.redactedText.contains("النص الأصلي بعد الإخفاء"))
+        assertFalse(preview.redactedText.contains("raw-secret"))
+        assertTrue(preview.redactedText.contains("[REDACTED]"))
+        assertTrue(preview.redactedText.length < 1600)
+    }
+
     @Test fun leavesOrdinaryDiagnosticTextReadable() {
         val source = "TCP 443 is open; request returned HTTP 200."
         val result = SensitiveDataRedactor.redact(source)
