@@ -27,6 +27,16 @@ class LearningSourcesBackupTest {
         assertEquals(1, decoded.skippedAttachments)
     }
 
+    @Test fun rejectsInvalidSkippedAttachmentCounts() {
+        val negative = org.json.JSONObject().put("formatVersion", 1)
+            .put("skippedAttachmentCount", -1).put("sources", org.json.JSONArray()).toString()
+        assertThrows(IllegalArgumentException::class.java) { LearningSourcesBackup.decode(negative) }
+
+        val excessive = org.json.JSONObject().put("formatVersion", 1)
+            .put("skippedAttachmentCount", 2001).put("sources", org.json.JSONArray()).toString()
+        assertThrows(IllegalArgumentException::class.java) { LearningSourcesBackup.decode(excessive) }
+    }
+
     @Test fun rejectsUnknownBackupVersionAndOversizedSourceList() {
         assertThrows(IllegalArgumentException::class.java) {
             LearningSourcesBackup.decode("""{"formatVersion":99,"sources":[]}""")
