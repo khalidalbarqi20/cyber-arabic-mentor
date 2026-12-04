@@ -1,0 +1,152 @@
+package com.cyberarabic.app
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+private data class TerminalLine(val command: String, val output: String)
+
+@Composable
+internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val prefs = remember(context) { context.getSharedPreferences("cyber_arabic_settings", Context.MODE_PRIVATE) }
+    var engine by remember(context) {
+        mutableStateOf(prefs.getString("mission_linux_files_state", null)?.let {
+            runCatching { MissionEngine.restoreFromAssets(context, it) }.getOrNull()
+        } ?: MissionEngine.load(context))
+    }
+    var command by remember { mutableStateOf("") }
+    var showHint by remember { mutableStateOf(false) }
+    val lines = remember { mutableStateListOf<TerminalLine>() }
+    val clipboard = LocalClipboardManager.current
+    val phase = engine.currentPhase
+    val phaseLabels = listOf(
+        MissionPhase.DISCOVER to "الاكتشاف", MissionPhase.ANALYZE to "التحليل",
+        MissionPhase.EXPLOIT to "إثبات الأثر", MissionPhase.REMEDIATE to "الإصلاح",
+        MissionPhase.VERIFY to "التحقق", MissionPhase.REPORT to "التقرير",
+        MissionPhase.COMPLETE to "مكتملة"
+    )
+    val suggestions = when (phase) {
+        MissionPhase.DISCOVER -> listOf("pwd", "ls -la", "ls -la project")
+        MissionPhase.ANALYZE -> listOf("cat README.txt", "grep -R DEMO_API_KEY project", "cat project/.env.bak")
+        MissionPhase.EXPLOIT -> listOf("lab simulate-leak")
+        MissionPhase.REMEDIATE -> listOf("lab rotate-demo-key")
+        MissionPhase.VERIFY -> listOf("lab verify")
+        MissionPhase.REPORT -> listOf("lab report")
+        MissionPhase.COMPLETE -> listOf("help", "ls -la")
+    }
+    fun runCommand(value: String) {
+        val input = value.trim()
+        if (input.isEmpty()) return
+        val result = engine.execute(input)
+        lines.add(TerminalLine(input, result.output))
+        command = ""
+        showHint = false
+        prefs.edit().putString("mission_linux_files_state", engine.saveState()).apply()
+    }
+
+    Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "رجوع") }
+            Column(Modifier.weight(1f)) {
+                Text("مختبر المهام", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("CYBER RANGE / MISSION 001", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+            }
+            IconButton(onClick = {
+                prefs.edit().remove("mission_linux_files_state").apply()
+                engine = MissionEngine.load(context)
+                lines.clear()
+            }) { Icon(Icons.Default.Refresh, contentDescription = "إعادة المهمة") }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(engine.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(engine.description, style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("مرحلة المهمة", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                    Text(phaseLabels.first { it.first == phase }.second, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    phaseLabels.forEach { (p, label) ->
+                        val active = p == phase
+                        val done = phase.ordinal > p.ordinal
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.fillMaxWidth().height(5.dp).background(
+                                if (done || active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                RoundedCornerShape(8.dp)))
+                            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("طرفية المختبر الوهمي", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("بدون Termux • دون اتصال", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelSmall)
+        }
+        Card(Modifier.weight(1f).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF050B12)), shape = RoundedCornerShape(16.dp)) {
+            LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    Text("CyberArabic Virtual Lab [isolated]", color = Color(0xFF63E6BE), fontFamily = FontFamily.Monospace)
+                    Text("اكتب help لعرض الأوامر. جميع الملفات والأجهزة داخل عالم وهمي.", color = Color(0xFF9FB3C8), style = MaterialTheme.typography.bodySmall)
+                }
+                items(lines) { entry ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("analyst@cyberlab:~$ \${entry.command}", color = Color(0xFF63E6BE), fontFamily = FontFamily.Monospace)
+                        Text(entry.output, color = Color(0xFFE2E8F0), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (engine.isComplete) item { Text("MISSION COMPLETE ✓", color = Color(0xFF63E6BE), fontWeight = FontWeight.Bold) }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            suggestions.forEach { suggestion ->
+                SuggestionChip(onClick = { command = suggestion }, label = {
+                    Text(suggestion, fontFamily = FontFamily.Monospace, maxLines = 1)
+                })
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(value = command, onValueChange = { command = it }, modifier = Modifier.weight(1f),
+                singleLine = true, label = { Text("اكتب أمر المختبر") },
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
+            IconButton(onClick = { runCommand(command) }, enabled = command.isNotBlank()) {
+                Icon(Icons.Default.Send, contentDescription = "تنفيذ داخل المحاكي", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { showHint = !showHint }) {
+                Icon(Icons.Default.Lightbulb, contentDescription = null); Spacer(Modifier.width(5.dp))
+                Text(if (showHint) "إخفاء التلميح" else "تلميح المرحلة")
+            }
+            TextButton(onClick = { clipboard.setText(AnnotatedString(suggestions.first())) }) {
+                Icon(Icons.Default.ContentCopy, contentDescription = null); Spacer(Modifier.width(5.dp))
+                Text("نسخ اقتراح")
+            }
+        }
+        if (showHint) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Text(engine.hint(), Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+        Text("هذه طرفية محاكاة: لا تشغّل أوامر Android أو Linux، ولا تصل إلى ملفات هاتفك أو شبكتك.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+    }
+}
