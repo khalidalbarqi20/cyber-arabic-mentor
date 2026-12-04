@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -523,8 +524,10 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
     var analyzed by remember { mutableStateOf(false) }
     var includeRawInput by remember { mutableStateOf(false) }
     var redactSensitive by remember { mutableStateOf(true) }
+    var includeIntegrityFooter by remember { mutableStateOf(true) }
     var redactionPreview by remember { mutableStateOf<RedactionPreview?>(null) }
     var exportStatus by remember { mutableStateOf("") }
+    var integrityStatus by remember { mutableStateOf("") }
     val result = remember(input, analyzed) { if (analyzed) ResultAnalyzer.analyze(input) else "" }
     if (redactionPreview != null) {
         val preview = redactionPreview!!
@@ -575,7 +578,8 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
                             input,
                             result,
                             includeRawInput,
-                            redactSensitive = redactSensitive
+                            redactSensitive = redactSensitive,
+                            includeIntegrityFooter = includeIntegrityFooter
                         )
                         context.contentResolver.openOutputStream(uri)?.use { stream ->
                             stream.write(report.toByteArray(Charsets.UTF_8))
@@ -585,6 +589,37 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
                 }
                 exportStatus = if (writeResult.isSuccess) "تم حفظ التقرير في الموقع الذي اخترته." else
                     "تعذر حفظ التقرير: ${writeResult.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
+            }
+        }
+    }
+    val integrityCheckLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) {
+            integrityStatus = "تم إلغاء اختيار التقرير."
+        } else {
+            scope.launch {
+                val checked = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val content = context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val output = ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val count = stream.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 2 * 1024 * 1024) { "حجم التقرير يتجاوز حد 2 ميجابايت." }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray().toString(Charsets.UTF_8)
+                        } ?: error("تعذر فتح التقرير.")
+                        IncidentReportIntegrity.verify(content)
+                    }
+                }
+                integrityStatus = when {
+                    checked.isFailure -> "تعذر التحقق: ${checked.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
+                    checked.getOrDefault(false) -> "نجحت المطابقة: محتوى التقرير يطابق بصمة SHA-256 المرفقة."
+                    else -> "فشل التحقق: البصمة غير موجودة أو لا تطابق محتوى التقرير."
+                }
             }
         }
     }
@@ -612,6 +647,11 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
                         Checkbox(checked = redactSensitive, onCheckedChange = { redactSensitive = it })
                         Text("إخفاء البيانات الحساسة آلياً قبل الحفظ")
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = includeIntegrityFooter, onCheckedChange = { includeIntegrityFooter = it })
+                        Text("إضافة بصمة SHA-256 للتحقق من سلامة التقرير")
+                    }
+                    Text("البصمة تكشف التغيير العرضي عند مقارنتها بنسخة موثوقة؛ ولا تُعد توقيعاً رقمياً.", style = MaterialTheme.typography.bodySmall)
                     Text(
                         "الإخفاء محلي ويغطي أنماطاً شائعة مثل IPv4 وIPv6 والبريد وJWT ومفاتيح PEM الخاصة وكلمات المرور ومفاتيح API وبيانات اعتماد HTTP وMAC. قد لا يكتشف كل الأسرار؛ راجع الملف يدوياً.",
                         style = MaterialTheme.typography.bodySmall
@@ -625,6 +665,12 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
                     Button(onClick = { exportLauncher.launch("CyberArabic-Incident-Report.md") }) {
                         Text("حفظ تقرير Markdown")
                     }
+                    OutlinedButton(
+                        onClick = { integrityCheckLauncher.launch(arrayOf("text/markdown", "text/plain", "text/*")) }
+                    ) {
+                        Text("التحقق من تقرير محفوظ")
+                    }
+                    if (integrityStatus.isNotBlank()) Text(integrityStatus, style = MaterialTheme.typography.bodySmall)
                     if (exportStatus.isNotBlank()) Text(exportStatus, style = MaterialTheme.typography.bodySmall)
                 }
             }
