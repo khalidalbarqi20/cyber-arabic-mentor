@@ -85,6 +85,35 @@ class IncidentTimelineAnalyzerTest {
         assertFalse(result.contains("Event ID 25"))
     }
 
+
+    @Test fun suricataAlertIncludesValidatedNetworkFlowContext() {
+        val output = """{"timestamp":"2026-12-04T10:01:00.000Z","event_type":"alert","src_ip":"192.0.2.10","src_port":51514,"dest_ip":"198.51.100.20","dest_port":443,"proto":"TCP","app_proto":"tls","flow_id":123456789,"alert":{"signature":"Suspicious TLS pattern","category":"Potentially Bad Traffic","severity":2,"action":"allowed"}}""" + "\n" +
+            """{"timestamp":"2026-12-04T10:02:00.000Z","event_type":"alert","src_ip":"192.0.2.10","dest_ip":"198.51.100.20","src_port":70000,"dest_port":0,"proto":"TCP","alert":{"signature":"Second alert","severity":1}}"""
+
+        val result = IncidentTimelineAnalyzer.analyze(output) ?: error("Expected Suricata timeline")
+        assertTrue(result.contains("Suspicious TLS pattern"))
+        assertTrue(result.contains("الفئة: Potentially Bad Traffic"))
+        assertTrue(result.contains("الإجراء: allowed"))
+        assertTrue(result.contains("البروتوكول: TCP"))
+        assertTrue(result.contains("بروتوكول التطبيق: tls"))
+        assertTrue(result.contains("192.0.2.10:51514"))
+        assertTrue(result.contains("198.51.100.20:443"))
+        assertTrue(result.contains("Flow ID: 123456789"))
+        assertFalse(result.contains(":70000"))
+        assertFalse(result.contains("198.51.100.20:0"))
+    }
+
+    @Test fun suricataAlertBoundsUntrustedTextFieldsAndDropsInvalidSeverity() {
+        val longSignature = "X".repeat(300)
+        val output = """{"timestamp":"2026-12-04T10:01:00.000Z","event_type":"alert","alert":{"signature":"$longSignature","severity":99}}""" + "\n" +
+            """{"timestamp":"2026-12-04T10:02:00.000Z","event_type":"alert","alert":{"signature":"Second alert","severity":1}}"""
+
+        val result = IncidentTimelineAnalyzer.analyze(output) ?: error("Expected Suricata timeline")
+        assertTrue(result.contains("Second alert"))
+        assertFalse(result.contains("severity 99"))
+        assertFalse(result.contains("X".repeat(181)))
+    }
+
     @Test fun singleTimestampedEventFallsBackToItsSpecificAnalyzer() {
         val output = """
             <Event><System><Provider Name="Microsoft-Windows-Security-Auditing"/><TimeCreated SystemTime="2026-12-04T10:00:00.000Z"/><EventID>4625</EventID></System></Event>

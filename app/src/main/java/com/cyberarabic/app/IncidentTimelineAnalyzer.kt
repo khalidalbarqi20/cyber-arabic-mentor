@@ -125,17 +125,34 @@ internal object IncidentTimelineAnalyzer {
         return objects.filter { it.optString("event_type") == "alert" }.mapNotNull { item ->
             val timestamp = parseIsoTimestamp(item.optString("timestamp")) ?: return@mapNotNull null
             val alert = item.optJSONObject("alert") ?: JSONObject()
-            val signature = alert.optString("signature", "تنبيه بلا توقيع")
-            val severity = alert.optInt("severity", 0)
-            val source = item.optString("src_ip", "")
-            val destination = item.optString("dest_ip", "")
+            val signature = safeField(alert.optString("signature", "تنبيه بلا توقيع"), 180)
+            val category = safeField(alert.optString("category", ""), 120)
+            val severity = alert.optInt("severity", 0).takeIf { it in 1..3 }
+            val action = safeField(alert.optString("action", ""), 40)
+            val source = safeField(item.optString("src_ip", ""), 64)
+            val destination = safeField(item.optString("dest_ip", ""), 64)
+            val protocol = safeField(item.optString("proto", ""), 16)
+            val appProtocol = safeField(item.optString("app_proto", ""), 24)
+            val sourcePort = validPort(item.opt("src_port"))
+            val destinationPort = validPort(item.opt("dest_port"))
+            val flowId = item.opt("flow_id")?.toString()?.takeIf { it.matches(Regex("""\d{1,20}""")) }
             val indicators = listOf(source, destination).filter { it.isNotBlank() }.toSet()
-            IncidentTimelineEvent(
-                timestamp,
-                "Suricata",
-                "تنبيه " + signature + " (severity " + severity + ")",
-                indicators
-            )
+            val description = buildString {
+                append("تنبيه " + signature)
+                severity?.let { append(" (severity " + it + ")") }
+                if (category.isNotBlank()) append(" | الفئة: " + category)
+                if (action.isNotBlank()) append(" | الإجراء: " + action)
+                if (protocol.isNotBlank()) append(" | البروتوكول: " + protocol)
+                if (appProtocol.isNotBlank()) append(" | بروتوكول التطبيق: " + appProtocol)
+                if (source.isNotBlank() || destination.isNotBlank()) {
+                    append(" | المسار: " + source.ifBlank { "غير معروف" })
+                    if (sourcePort != null) append(":" + sourcePort)
+                    append(" → " + destination.ifBlank { "غير معروف" })
+                    if (destinationPort != null) append(":" + destinationPort)
+                }
+                if (flowId != null) append(" | Flow ID: " + flowId)
+            }
+            IncidentTimelineEvent(timestamp, "Suricata", description, indicators)
         }
     }
 
@@ -154,6 +171,14 @@ internal object IncidentTimelineAnalyzer {
             val indicators = records.mapNotNull { it.third.second }.toSet()
             IncidentTimelineEvent(key.first, "Linux auditd", "serial " + key.second + " — " + types.joinToString("/"), indicators)
         }
+    }
+
+    private fun safeField(value: String, maxLength: Int): String =
+        value.filterNot { it.isISOControl() }.trim().take(maxLength)
+
+    private fun validPort(value: Any?): Int? {
+        val port = value?.toString()?.toIntOrNull() ?: return null
+        return port.takeIf { it in 1..65535 }
     }
 
     private fun parseSysmonTimestamp(value: String): Long? {
