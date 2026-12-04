@@ -7,7 +7,7 @@ import org.junit.Test
 
 class ScenarioTrainingTest {
     @Test
-    fun fourDomainsHaveOneScenarioAtEveryLevel() {
+    fun fourDomainsHaveTwoScenariosAtEveryLevel() {
         assertEquals(4, ScenarioTrainingCatalog.domains.size)
         ScenarioTrainingCatalog.domains.forEach { domain ->
             ScenarioTrainingCatalog.levels.forEach { level ->
