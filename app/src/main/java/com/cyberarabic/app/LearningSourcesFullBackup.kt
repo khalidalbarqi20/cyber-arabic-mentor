@@ -152,7 +152,7 @@ internal object LearningSourcesFullBackup {
                     coroutineContext.ensureActive()
                     val entry = zip.nextEntry ?: break
                     entries++
-                    require(entries <= MAX_SOURCES + 1) { "ملف النسخة يحتوي عناصر أكثر من المسموح" }
+                    require(entries <= LearningSourcesFullBackupRules.maxArchiveEntries(MAX_SOURCES)) { "ملف النسخة يحتوي عناصر أكثر من المسموح" }
                     require(LearningSourcesFullBackupRules.registerUniqueArchiveEntry(entry.name, seenArchiveEntries)) { "ملف النسخة يحتوي عنصراً مكرراً" }
                     require(!entry.isDirectory) { "المجلدات غير مسموحة داخل النسخة" }
                     when {
