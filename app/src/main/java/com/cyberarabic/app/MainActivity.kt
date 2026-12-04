@@ -804,9 +804,13 @@ fun CommandLabScreen(command: String, onCommand: (String) -> Unit, modifier: Mod
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("أمثلة للتجربة", fontWeight = FontWeight.Bold)
-        listOf("pwd", "ls -la", "ip addr show", "ip route show", "whoami", "nmap -sV 127.0.0.1", "curl -I https://example.com", "ping -c 2 127.0.0.1").forEach {
-            TextButton(onClick = { onCommand(it) }) { Text(it) }
+        Text("أوامر متاحة للتنفيذ", fontWeight = FontWeight.Bold)
+        Text(
+            "تعرض هذه القائمة الأوامر التي تسمح بها سياسة Termux الحالية فقط. كل أمر يمر بمراجعة وموافقة قبل التشغيل.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        TermuxCommandPolicy.allowedCommands().forEach { allowedCommand ->
+            TextButton(onClick = { onCommand(allowedCommand) }) { Text(allowedCommand) }
         }
     }
 }
