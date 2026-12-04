@@ -928,11 +928,15 @@ private object CyberAssistant {
     suspend fun answer(conversation: List<ChatLine>, endpoint: String, modelName: String, context: Context): String = withContext(Dispatchers.IO) {
         try {
             val url = URL(endpoint.trim())
+            if (!AssistantVisionPayload.permitsEndpoint(url.protocol, url.host, url.userInfo, url.query, url.ref)) {
+                return@withContext "تم إيقاف الاتصال: استخدم HTTPS للخادم البعيد أو HTTP على loopback للجهاز نفسه فقط. لا تضع بيانات اعتماد أو رموزاً داخل عنوان URL."
+            }
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 7000
                 readTimeout = 90000
                 doOutput = true
+                instanceFollowRedirects = false
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
             val currentImagePath = conversation.lastOrNull()
@@ -1006,8 +1010,8 @@ private object CyberAssistant {
         var connection: HttpURLConnection? = null
         try {
             val url = URL(endpoint.trim())
-            if (!AssistantVisionPayload.permitsImageTransfer(url.protocol, url.host)) {
-                return@withContext "تم إيقاف اختبار الصور: استخدم HTTPS لخادم بعيد أو loopback للجهاز نفسه."
+            if (!AssistantVisionPayload.permitsEndpoint(url.protocol, url.host, url.userInfo, url.query, url.ref)) {
+                return@withContext "تم إيقاف اختبار الصور: استخدم HTTPS للخادم البعيد أو HTTP على loopback للجهاز نفسه فقط."
             }
             bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
                 eraseColor(android.graphics.Color.YELLOW)
@@ -1048,6 +1052,7 @@ private object CyberAssistant {
                 connectTimeout = 7000
                 readTimeout = 30000
                 doOutput = true
+                instanceFollowRedirects = false
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
             connection!!.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
@@ -1089,12 +1094,17 @@ private object CyberAssistant {
 
     suspend fun testEndpoint(endpoint: String): String = withContext(Dispatchers.IO) {
         try {
+            val endpointUrl = URL(endpoint.trim())
+            if (!AssistantVisionPayload.permitsEndpoint(endpointUrl.protocol, endpointUrl.host, endpointUrl.userInfo, endpointUrl.query, endpointUrl.ref)) {
+                return@withContext "تم إيقاف اختبار الاتصال: استخدم HTTPS للخادم البعيد أو HTTP على loopback للجهاز نفسه فقط."
+            }
             val base = endpoint.trim().substringBeforeLast("/chat/completions").trimEnd('/')
             val url = URL("$base/models")
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 5000
                 readTimeout = 5000
+                instanceFollowRedirects = false
             }
             val code = connection.responseCode
             connection.disconnect()
