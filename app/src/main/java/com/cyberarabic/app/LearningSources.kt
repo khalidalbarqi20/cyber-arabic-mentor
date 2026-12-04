@@ -131,7 +131,8 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
     }
 
     suspend fun addPickedFileNow(uri: Uri, type: LearningSourceType, providedMime: String? = null): Boolean {
-        val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { providedMime.orEmpty() }.lowercase()
+        val mime = runCatching { context.contentResolver.getType(uri) }
+            .getOrNull().orEmpty().ifBlank { providedMime.orEmpty() }.lowercase()
         val validMime = if (type == LearningSourceType.IMAGE) mime.startsWith("image/") else mime.startsWith("video/")
         if (!validMime) {
             message = "تم تجاهل ملف وارد لأن نوعه لا يطابق صورة أو فيديو."
