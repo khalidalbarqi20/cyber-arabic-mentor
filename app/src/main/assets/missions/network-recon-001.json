@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "id": "network-recon-001",
+  "title": "استكشاف شبكة المؤسسة الوهمية",
+  "description": "اكتشف الأجهزة والخدمات المعلنة في شبكة تدريب معزولة، حدّد الخدمة المكشوفة، ثم طبّق إجراء تقوية وتحقق من النتيجة.",
+  "hints": [{
+    "discover": "ابدأ بـ ip ثم افحص العنوان المعلن داخل نطاق التدريب باستخدام nmap -sV 10.10.10.10.",
+    "analyze": "راجع أرقام المنافذ والخدمات في نتيجة الفحص. ركّز على خدمة الإدارة القديمة.",
+    "exploit": "استخدم lab simulate-risk لإثبات أثر الخدمة الضعيفة داخل المحاكاة فقط.",
+    "remediate": "استخدم lab harden-service لتعطيل الخدمة التجريبية غير الآمنة.",
+    "verify": "أعد nmap -sV 10.10.10.10 وتأكد أن المنفذ 2323 لم يعد مفتوحاً، ثم lab verify.",
+    "report": "اكتب التقرير باستخدام lab report.",
+    "complete": "اكتملت المهمة. راجع الأدلة ونتيجة التحقق."
+  }],
+  "world": {
+    "files": {
+      "/home/analyst/README.txt": "CyberArabic Virtual Network\nالنطاق المصرح به داخل المحاكاة: 10.10.10.0/24\nالهدف التدريبي: 10.10.10.10",
+      "/home/analyst/notes.txt": "ملاحظة المحلل: افحص الخدمات أولاً، ولا تفترض أن كل منفذ مفتوح يمثل ثغرة."
+    },
+    "network": {
+      "interfaces": [
+        "lo: 127.0.0.1/8",
+        "eth0: 10.10.10.25/24",
+        "default route: 10.10.10.1"
+      ],
+      "nodes": [
+        {
+          "ip": "10.10.10.10",
+          "hostname": "intranet.training",
+          "ports": [
+            {"port": 22, "state": "open", "service": "ssh"},
+            {"port": 80, "state": "open", "service": "http"},
+            {"port": 2323, "state": "open", "service": "telnet-alt"}
+          ]
+        },
+        {
+          "ip": "10.10.10.1",
+          "hostname": "gateway.training",
+          "ports": [
+            {"port": 53, "state": "open", "service": "dns"},
+            {"port": 443, "state": "open", "service": "https"}
+          ]
+        }
+      ]
+    }
+  },
+  "networkTriggers": [
+    {
+      "target": "10.10.10.10",
+      "fromPhase": "DISCOVER",
+      "setFlag": "target_scanned",
+      "evidence": "network:initial_scan",
+      "nextPhase": "ANALYZE"
+    }
+  ],
+  "actions": {
+    "simulate-risk": {
+      "requiresPhase": "ANALYZE",
+      "requiresFlags": ["target_scanned"],
+      "setFlags": ["risk_simulated"],
+      "evidence": ["network:risk_proven"],
+      "nextPhase": "REMEDIATE",
+      "blockedMessage": "افحص الجهاز 10.10.10.10 أولاً باستخدام nmap -sV.",
+      "output": "إثبات محاكاة: خدمة telnet-alt على المنفذ 2323 ترسل بيانات دون تشفير في هذا السيناريو الوهمي. لم يحدث اتصال فعلي."
+    },
+    "harden-service": {
+      "requiresPhase": "REMEDIATE",
+      "requiresFlags": ["risk_simulated"],
+      "setFlags": ["service_hardened"],
+      "evidence": ["remediation:telnet_disabled"],
+      "nextPhase": "VERIFY",
+      "networkUpdates": [
+        {"ip": "10.10.10.10", "removePort": 2323}
+      ],
+      "blockedMessage": "أثبت الخطر داخل المحاكاة أولاً.",
+      "output": "تمت المعالجة في العالم الافتراضي: أزيل المنفذ 2323 من قائمة الخدمات المفتوحة."
+    },
+    "verify": {
+      "requiresPhase": "VERIFY",
+      "requiresFlags": ["service_hardened"],
+      "verifyNetwork": {"ip": "10.10.10.10", "portMustBeClosed": 2323},
+      "setFlags": ["verified"],
+      "evidence": ["verification:port_2323_closed"],
+      "nextPhase": "REPORT",
+      "failedMessage": "لا يزال المنفذ 2323 ظاهراً كخدمة مفتوحة. أعد المعالجة.",
+      "output": "نجح التحقق: المنفذ 2323 لم يعد ضمن الخدمات المفتوحة."
+    },
+    "report": {
+      "requiresPhase": "REPORT",
+      "requiresFlags": ["verified"],
+      "setFlags": ["report_created"],
+      "nextPhase": "COMPLETE",
+      "output": "تقرير المهمة:\n- الهدف: intranet.training (10.10.10.10)\n- الاكتشاف: SSH وHTTP وخدمة telnet-alt.\n- الخطر: خدمة غير مشفرة في سيناريو تدريبي.\n- المعالجة: إزالة الخدمة من قائمة المنافذ المفتوحة.\n- التحقق: ناجح.\nالنطاق: محاكاة محلية معزولة فقط."
+    }
+  },
+  "safety": {
+    "execution": "simulated_only",
+    "network": false,
+    "host_filesystem": false,
+    "real_credentials": false,
+    "allowedTargets": ["10.10.10.10", "10.10.10.1"]
+  }
+}

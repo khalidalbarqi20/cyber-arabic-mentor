@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "id": "web-sqli-001",
+  "title": "مختبر الويب: حقن SQL",
+  "domain": "أمن تطبيقات الويب",
+  "level": "متوسط",
+  "description": "استخدم عميل HTTP وهمياً لاختبار معرّف منتج، لاحظ أثر إدخال SQL غير الآمن، أصلح نمط الاستعلام ثم أعد الاختبار.",
+  "hints": [
+    {
+      "discover": "ابدأ بطلب المنتج الطبيعي: curl http://shop.training/products?id=1",
+      "analyze": "جرّب إدخالاً غير متوقع: curl http://shop.training/products?id=1%20OR%201=1 ولاحظ اختلاف النتائج.",
+      "exploit": "بعد مقارنة الردين، أثبت أثر الحقن باستخدام lab simulate-sqli.",
+      "remediate": "طبّق الإصلاح الافتراضي باستخدام lab fix-query.",
+      "verify": "أعد الطلب نفسه وتأكد من عودة سجل واحد فقط، ثم نفّذ lab verify.",
+      "report": "أنشئ تقرير الاختبار باستخدام lab report.",
+      "complete": "اكتمل اختبار الويب وإصلاحه داخل الخادم الوهمي."
+    }
+  ],
+  "world": {
+    "files": {
+      "/home/analyst/README.txt": "CyberArabic Web Lab\nالخادم: shop.training (افتراضي فقط)\nالمسار: /products",
+      "/var/www/shop/query-mode.txt": "unsafe"
+    }
+  },
+  "triggers": [
+    {
+      "command": "curl",
+      "path": "/products",
+      "contains": "id=1",
+      "fromPhase": "DISCOVER",
+      "setFlag": "normal_request_sent",
+      "evidence": "web:baseline_response",
+      "nextPhase": "ANALYZE"
+    },
+    {
+      "command": "curl",
+      "path": "/products",
+      "contains": "OR",
+      "fromPhase": "ANALYZE",
+      "setFlag": "injection_observed",
+      "evidence": "web:unexpected_rows_returned",
+      "nextPhase": "EXPLOIT"
+    }
+  ],
+  "actions": {
+    "simulate-sqli": {
+      "requiresPhase": "EXPLOIT",
+      "requiresFlags": [
+        "normal_request_sent",
+        "injection_observed"
+      ],
+      "setFlags": [
+        "sqli_confirmed"
+      ],
+      "evidence": [
+        "web:sqli_impact_proven"
+      ],
+      "nextPhase": "REMEDIATE",
+      "blockedMessage": "نفّذ الطلب الطبيعي ثم جرّب الإدخال غير المتوقع أولاً.",
+      "output": "تم إثبات أثر SQL Injection في قاعدة البيانات الوهمية: أعاد الإدخال غير الآمن سجلات إضافية. لا توجد قاعدة بيانات أو خدمة حقيقية."
+    },
+    "fix-query": {
+      "requiresPhase": "REMEDIATE",
+      "requiresFlags": [
+        "sqli_confirmed"
+      ],
+      "fileUpdates": {
+        "/var/www/shop/query-mode.txt": "safe"
+      },
+      "setFlags": [
+        "query_fixed"
+      ],
+      "evidence": [
+        "remediation:parameterized_query"
+      ],
+      "nextPhase": "VERIFY",
+      "blockedMessage": "أثبت أثر الحقن داخل المختبر قبل تطبيق الإصلاح.",
+      "output": "تم الإصلاح في التطبيق الوهمي: أصبح التعامل مع قيمة id كبيانات معاملية بدلاً من دمجها في نص الاستعلام."
+    },
+    "verify": {
+      "requiresPhase": "VERIFY",
+      "requiresFlags": [
+        "query_fixed"
+      ],
+      "verify": {
+        "file": "/var/www/shop/query-mode.txt",
+        "mustNotContain": "unsafe",
+        "requiresFlag": "query_fixed"
+      },
+      "setFlags": [
+        "verified"
+      ],
+      "evidence": [
+        "verification:sqli_payload_neutralized"
+      ],
+      "nextPhase": "REPORT",
+      "failedMessage": "لم يتم تفعيل نمط الاستعلام الآمن بعد.",
+      "output": "نجح التحقق: الإدخال نفسه لم يعد يوسّع نتائج الاستعلام، وأعاد الخادم الوهمي السجل المتوقع فقط."
+    },
+    "report": {
+      "requiresPhase": "REPORT",
+      "requiresFlags": [
+        "verified"
+      ],
+      "setFlags": [
+        "report_created"
+      ],
+      "nextPhase": "COMPLETE",
+      "output": "تقرير اختبار الويب:\n- الهدف: shop.training/products (محاكاة).\n- الثغرة: SQL Injection بسبب نمط استعلام غير آمن.\n- الأثر: إظهار سجلات إضافية من قاعدة بيانات تدريبية.\n- الإصلاح: استخدام معاملات آمنة.\n- إعادة الاختبار: ناجحة.\nالنطاق: لا اتصالات خارجية ولا بيانات حقيقية."
+    }
+  },
+  "safety": {
+    "execution": "simulated_only",
+    "network": false,
+    "host_filesystem": false,
+    "real_credentials": false
+  }
+}
