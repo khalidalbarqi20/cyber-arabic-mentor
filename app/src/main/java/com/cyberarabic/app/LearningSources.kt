@@ -256,10 +256,14 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
         if (shared.action == Intent.ACTION_SEND || shared.action == Intent.ACTION_SEND_MULTIPLE) {
             val sharedText = shared.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
             val sharedSubject = shared.getStringExtra(Intent.EXTRA_SUBJECT)
+            val shareWarnings = mutableListOf<String>()
             if (!sharedText.isNullOrBlank()) {
                 val sharedSource = LearningSourceSharing.fromSharedText(sharedText, sharedSubject)
-                if (sharedSource != null) addSource(sharedSource)
-                else message = "تم رفض النص الوارد لأنه يتجاوز الحد المسموح؛ لم نقص المحتوى بصمت."
+                if (sharedSource != null) {
+                    if (!addSource(sharedSource)) shareWarnings += "تعذر حفظ النص الوارد."
+                } else {
+                    shareWarnings += "تم رفض النص الوارد لأنه يتجاوز الحد أو يحتوي رابطاً غير صالح؛ لم نقص المحتوى بصمت."
+                }
             }
 
             val sharedUris = linkedSetOf<Uri>()
@@ -292,14 +296,16 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
                 val mediaType = LearningSourceSharing.mediaTypeForMime(mime)
                 if (mediaType != null) {
                     if (addPickedFileNow(sharedUri, mediaType, mime)) supportedMediaCount++
+                    else shareWarnings += "تعذر حفظ أحد ملفات المشاركة."
                 } else {
-                    message = "تم تجاهل ملف وارد غير مدعوم؛ يدعم التطبيق الصور والفيديو والنصوص والروابط فقط."
+                    shareWarnings += "تم تجاهل ملف وارد غير مدعوم؛ يدعم التطبيق الصور والفيديو والنصوص والروابط فقط."
                 }
             }
-            if (sharedText.isNullOrBlank() && supportedMediaCount == 0 && skippedByLimit == 0) {
-                message = "المشاركة الواردة لا تحتوي نصاً أو ملفاً مدعوماً."
+            if (skippedByLimit > 0) shareWarnings += "تم تجاهل ${skippedByLimit} ملفاً لأن الحد الأقصى للمشاركة الواحدة هو 20 ملفاً."
+            if (sharedText.isNullOrBlank() && supportedMediaCount == 0 && skippedByLimit == 0 && shareWarnings.isEmpty()) {
+                shareWarnings += "المشاركة الواردة لا تحتوي نصاً أو ملفاً مدعوماً."
             }
-            if (skippedByLimit > 0) message = "تم تجاهل ${skippedByLimit} ملفاً لأن الحد الأقصى للمشاركة الواحدة هو 20 ملفاً."
+            if (shareWarnings.isNotEmpty()) message = shareWarnings.distinct().joinToString(" ")
             onShareConsumed()
         } else {
             message = "نوع المشاركة الواردة غير مدعوم."
