@@ -118,7 +118,7 @@ internal object TermuxCommandLauncher {
     private const val EXTRA_WORKDIR = "com.termux.RUN_COMMAND_WORKDIR"
     private const val EXTRA_BACKGROUND = "com.termux.RUN_COMMAND_BACKGROUND"
     private const val EXTRA_PENDING_INTENT = "com.termux.RUN_COMMAND_PENDING_INTENT"
-    private val nextId = AtomicInteger(1000)
+    private val nextId = AtomicInteger((System.nanoTime() and 0x7fffffffL).toInt())
 
     fun launch(context: Context, spec: TermuxCommandSpec) {
         val id = nextId.incrementAndGet()
