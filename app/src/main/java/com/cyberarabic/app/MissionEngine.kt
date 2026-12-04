@@ -81,6 +81,7 @@ internal class MissionEngine private constructor(
     fun saveState(): String = JSONObject().apply {
         put("missionId", missionId)
         put("files", JSONObject().apply { files.forEach { (k, v) -> put(k, v) } })
+        definition.optJSONObject("world")?.optJSONObject("network")?.let { put("network", it) }
         put("flags", JSONArray(flags.toList()))
         put("evidence", JSONArray(evidence.toList()))
         put("phase", phase.name)
@@ -376,6 +377,9 @@ internal class MissionEngine private constructor(
             val state = JSONObject(json)
             val engine = fromJson(definitionJson)
             val fileState = state.getJSONObject("files")
+            state.optJSONObject("network")?.let { savedNetwork ->
+                engine.definition.optJSONObject("world")?.put("network", JSONObject(savedNetwork.toString()))
+            }
             engine.files.clear()
             fileState.keys().forEach { key -> engine.files[key] = fileState.getString(key) }
             val flagsArray = state.getJSONArray("flags")
