@@ -303,8 +303,11 @@ fun AssistantScreen(
 
 @Composable
 private fun AssistantImagePreview(path: String, modifier: Modifier = Modifier) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = path) {
-        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
+    var bitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
+    var loadFailed by remember(path) { mutableStateOf(false) }
+    LaunchedEffect(path) {
+        val decoded = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
+        if (decoded == null) loadFailed = true else bitmap = decoded
     }
     DisposableEffect(bitmap) {
         onDispose {
@@ -319,7 +322,10 @@ private fun AssistantImagePreview(path: String, modifier: Modifier = Modifier) {
             contentScale = ContentScale.Fit
         )
     } else {
-        Text("تعذر عرض الصورة أو أن الملف لم يعد متاحاً.", style = MaterialTheme.typography.labelSmall)
+        Text(
+            if (loadFailed) "تعذر عرض الصورة أو أن الملف لم يعد متاحاً." else "جارٍ تحميل معاينة الصورة...",
+            style = MaterialTheme.typography.labelSmall
+        )
     }
 }
 
