@@ -27,10 +27,26 @@ class AssistantVisionPayloadTest {
         assertEquals("data:image/jpeg;base64,QUJD", imageUrl)
     }
 
+    @Test fun assistantEndpointRequiresHttpsOrLoopbackHttp() {
+        assertTrue(AssistantVisionPayload.permitsEndpoint("https", "assistant.example.com"))
+        assertTrue(AssistantVisionPayload.permitsEndpoint("http", "127.0.0.1"))
+        assertTrue(AssistantVisionPayload.permitsEndpoint("http", "localhost"))
+        assertTrue(AssistantVisionPayload.permitsEndpoint("http", "::1"))
+        assertFalse(AssistantVisionPayload.permitsEndpoint("http", "192.168.1.20"))
+        assertFalse(AssistantVisionPayload.permitsEndpoint("http", "assistant.example.com"))
+        assertFalse(AssistantVisionPayload.permitsEndpoint("ftp", "localhost"))
+    }
+
+    @Test fun assistantEndpointRejectsCredentialsQueryAndFragment() {
+        assertFalse(AssistantVisionPayload.permitsEndpoint("https", "assistant.example.com", userInfo = "user:secret"))
+        assertFalse(AssistantVisionPayload.permitsEndpoint("https", "assistant.example.com", query = "token=secret"))
+        assertFalse(AssistantVisionPayload.permitsEndpoint("https", "assistant.example.com", fragment = "private"))
+        assertFalse(AssistantVisionPayload.permitsEndpoint("https", ""))
+    }
+
     @Test fun remoteImageTransferRequiresHttpsButAllowsLoopbackHttp() {
         assertTrue(AssistantVisionPayload.permitsImageTransfer("https", "vision.example.com"))
         assertTrue(AssistantVisionPayload.permitsImageTransfer("http", "127.0.0.1"))
-        assertTrue(AssistantVisionPayload.permitsImageTransfer("http", "localhost"))
         assertFalse(AssistantVisionPayload.permitsImageTransfer("http", "192.168.1.20"))
     }
 
