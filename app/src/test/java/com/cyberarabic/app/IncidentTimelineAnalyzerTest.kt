@@ -41,6 +41,39 @@ class IncidentTimelineAnalyzerTest {
         assertTrue(result.contains("الأحداث المرتبة زمنياً: 2"))
     }
 
+
+    @Test fun invalidSysmonSystemTimeFallsBackToValidUtcTime() {
+        val output = """
+            <Event><System><Provider Name="Microsoft-Windows-Sysmon"/><TimeCreated SystemTime="not-a-time"/><EventID>1</EventID></System><EventData><Data Name="UtcTime">2026-12-04 10:00:00.000</Data></EventData></Event>
+            <Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>3</EventID></System><EventData><Data Name="UtcTime">2026-12-04 10:01:00.000</Data></EventData></Event>
+        """.trimIndent()
+
+        val result = IncidentTimelineAnalyzer.analyze(output) ?: error("Expected fallback to UtcTime")
+        assertTrue(result.contains("الأحداث المعروضة: 2"))
+        assertTrue(result.contains("إنشاء عملية"))
+        assertTrue(result.contains("اتصال شبكة"))
+    }
+
+    @Test fun oversizedInputIsTruncatedBeforeTimelineParsing() {
+        val first = """<Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>1</EventID></System><EventData><Data Name="UtcTime">2026-12-04 10:00:00.000</Data></EventData></Event>"""
+        val second = """<Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>3</EventID></System><EventData><Data Name="UtcTime">2026-12-04 10:01:00.000</Data></EventData></Event>"""
+        val afterLimit = """<Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>25</EventID></System><EventData><Data Name="UtcTime">2026-12-04 10:02:00.000</Data></EventData></Event>"""
+        val raw = first + second + "X".repeat(IncidentTimelineAnalyzer.MAX_INPUT_CHARS) + afterLimit
+
+        val result = IncidentTimelineAnalyzer.analyze(raw) ?: error("Expected timeline from bounded prefix")
+        assertTrue(result.contains("تم اقتطاع الإدخال بعد 1,000,000 حرف"))
+        assertFalse(result.contains("Event ID 25"))
+    }
+
+    @Test fun timelineOutputNeverDisplaysMoreThanConfiguredEventLimit() {
+        val event = """<Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>1</EventID></System><EventData><Data Name="UtcTime">2026-12-04 10:00:00.000</Data></EventData></Event>"""
+        val raw = (1..(IncidentTimelineAnalyzer.MAX_EVENTS_PER_SOURCE + 5)).joinToString("\\n") { event }
+
+        val result = IncidentTimelineAnalyzer.analyze(raw) ?: error("Expected bounded timeline")
+        assertTrue(result.contains("الأحداث المعروضة: 100"))
+        assertEquals(IncidentTimelineAnalyzer.MAX_DISPLAYED_EVENTS, Regex("Event ID 1").findAll(result).count())
+    }
+
     @Test fun singleTimestampedEventFallsBackToItsSpecificAnalyzer() {
         val output = """
             <Event><System><Provider Name="Microsoft-Windows-Security-Auditing"/><TimeCreated SystemTime="2026-12-04T10:00:00.000Z"/><EventID>4625</EventID></System></Event>
