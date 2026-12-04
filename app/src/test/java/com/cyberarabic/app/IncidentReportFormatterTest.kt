@@ -4,6 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class IncidentReportFormatterTest {
+
+    @Test fun integrityFooterIsIncludedByDefault() {
+        val report = IncidentReportFormatter.format("log", "analysis", false, 0L)
+        assertTrue(report.contains("## بصمة سلامة المحتوى (SHA-256)"))
+        assertTrue(IncidentReportIntegrity.verify(report))
+    }
+
+    @Test fun integrityFooterCanBeOmittedExplicitly() {
+        val report = IncidentReportFormatter.format(
+            rawInput = "log",
+            analysis = "analysis",
+            includeRawInput = false,
+            generatedAtMillis = 0L,
+            includeIntegrityFooter = false
+        )
+        assertFalse(report.contains("## بصمة سلامة المحتوى (SHA-256)"))
+        assertFalse(IncidentReportIntegrity.verify(report))
+    }
+
     @Test fun rawInputIsExcludedByDefault() {
         val raw = "password=do-not-export"
         val report = IncidentReportFormatter.format(raw, "نتيجة التحليل", false, 0L)
