@@ -18,6 +18,7 @@ class LearningSourceSharingTest {
         assertEquals("مشاركة واردة", source?.title)
         assertEquals("ملاحظة من تطبيق آخر", source?.content)
         assertNull(LearningSourceSharing.fromSharedText("x".repeat(20001), null))
+        assertNull(LearningSourceSharing.fromSharedText("https://" + "x".repeat(2100), null))
         assertEquals(20000, LearningSourceSharing.fromSharedText("x".repeat(20000), null)?.content?.length)
     }
 
