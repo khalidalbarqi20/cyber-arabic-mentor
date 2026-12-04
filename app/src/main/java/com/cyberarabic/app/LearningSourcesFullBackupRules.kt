@@ -22,6 +22,9 @@ internal object LearningSourcesFullBackupRules {
     fun registerUniqueArchiveEntry(name: String, seen: MutableSet<String>): Boolean =
         seen.add(name)
 
+    /** Each source can contribute one media entry, plus the manifest. */
+    fun maxArchiveEntries(maxSources: Int): Int = maxSources * 2 + 1
+
     fun isWithinMediaLimits(itemBytes: Long, totalBytes: Long): Boolean =
         itemBytes in 1..MAX_VIDEO_BYTES && totalBytes in 1..MAX_TOTAL_MEDIA_BYTES
 
