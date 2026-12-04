@@ -69,16 +69,10 @@ internal object IncidentTimelineAnalyzer {
             } else {
                 null
             }
-            val timestampTextCandidate = systemTimestamp ?: utcTimestamp
-            if (timestampTextCandidate.isNullOrBlank()) return@mapNotNull null
-            val timestampText: String = timestampTextCandidate
-            val timestampCandidate = if (isSysmon) {
-                parseSysmonTimestamp(timestampText)
-            } else {
-                parseIsoTimestamp(timestampText)
-            }
-            if (timestampCandidate == null) return@mapNotNull null
-            val timestamp: Long = timestampCandidate
+            val timestampText: String = systemTimestamp ?: utcTimestamp ?: return@mapNotNull null
+            val timestamp: Long = (
+                if (isSysmon) parseSysmonTimestamp(timestampText) else parseIsoTimestamp(timestampText)
+                ) ?: return@mapNotNull null
             val eventId = Regex("""(?is)<EventID>\s*(\d+)\s*</EventID>""")
                 .find(block)?.groupValues?.get(1) ?: "غير معروف"
             val source = if (isSysmon) "Sysmon" else "Windows"
