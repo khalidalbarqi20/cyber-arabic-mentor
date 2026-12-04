@@ -66,11 +66,20 @@ internal data class TermuxExecutionResult(
     val errorMessage: String
 ) {
     fun toDisplayText(): String = buildString {
-        if (stdout.isNotBlank()) append("المخرجات:\n").append(stdout.take(6000)).append("\n")
-        if (stderr.isNotBlank()) append("الأخطاء:\n").append(stderr.take(3000)).append("\n")
+        if (stdout.isNotBlank()) {
+            append("المخرجات:\n").append(stdout.take(6000)).append("\n")
+            if (stdout.length > 6000) append("[تم اقتطاع المخرجات بعد 6000 حرف؛ أعد تشغيل أمر أضيق نطاقاً إذا احتجت بقية النتيجة.]\n")
+        }
+        if (stderr.isNotBlank()) {
+            append("الأخطاء:\n").append(stderr.take(3000)).append("\n")
+            if (stderr.length > 3000) append("[تم اقتطاع رسائل الخطأ بعد 3000 حرف.]\n")
+        }
         if (exitCode != null) append("رمز الخروج: ").append(exitCode).append("\n")
         if (errorCode != null && errorCode != -1) append("رمز خطأ خدمة Termux: ").append(errorCode).append("\n")
-        if (errorMessage.isNotBlank()) append("تفاصيل الخدمة: ").append(errorMessage.take(1500)).append("\n")
+        if (errorMessage.isNotBlank()) {
+            append("تفاصيل الخدمة: ").append(errorMessage.take(1500)).append("\n")
+            if (errorMessage.length > 1500) append("[تم اقتطاع تفاصيل الخدمة بعد 1500 حرف.]\n")
+        }
         if (isEmpty()) append("لم تصل مخرجات من Termux.")
     }
 }
@@ -135,8 +144,14 @@ class TermuxResultService : IntentService("CyberArabicTermuxResultService") {
         if (intent == null) return
         val resultBundle = intent.getBundleExtra("result")
         val result = TermuxResultParser.parse(resultBundle)
+        val executionId = intent.getIntExtra(EXTRA_EXECUTION_ID, -1)
+        val displayText = buildString {
+            append(result.toDisplayText())
+            if (executionId >= 0) append("\\nمعرّف التنفيذ: ").append(executionId)
+        }
         getSharedPreferences("cyber_arabic_settings", Context.MODE_PRIVATE).edit()
-            .putString("termux_last_result", result.toDisplayText())
+            .putString("termux_last_result", displayText)
+            .putInt("termux_last_execution_id", executionId)
             .putLong("termux_last_result_at", System.currentTimeMillis())
             .apply()
     }
