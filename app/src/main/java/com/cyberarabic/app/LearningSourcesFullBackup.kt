@@ -47,11 +47,14 @@ internal object LearningSourcesFullBackup {
         val coroutineContext = currentCoroutineContext()
         require(sources.size <= MAX_SOURCES) { "عدد المصادر يتجاوز 2000" }
         val sourceIds = sources.map { it.id }
-        require(sourceIds.all { it.isNotBlank() && it.length <= 100 } && sourceIds.toSet().size == sourceIds.size) {
+        require(sourceIds.all(LearningSourceLinkRules::isValidSourceId) && sourceIds.toSet().size == sourceIds.size) {
             "معرّفات المصادر مفقودة أو مكررة أو أطول من المسموح"
         }
         require(links.values.sumOf { it.size } <= MAX_LINKS) { "عدد ارتباطات المصادر يتجاوز الحد المسموح" }
-        require(links.all { (target, ids) -> target.isNotBlank() && target.length <= 256 && ids.all { it in sourceIds } }) {
+        require(links.all { (target, ids) ->
+            LearningSourceLinkRules.isValidTargetKey(target) &&
+                ids.all { LearningSourceLinkRules.isValidSourceId(it) && it in sourceIds }
+        }) {
             "توجد ارتباطات تشير إلى مصدر غير موجود أو هدف غير صالح"
         }
         require(sources.all { source ->
@@ -212,7 +215,7 @@ internal object LearningSourcesFullBackup {
             for (index in 0 until rows.length()) {
                 val row = rows.optJSONObject(index) ?: error("سجل مصدر غير صالح")
                 val id = row.optString("id")
-                require(id.isNotBlank() && id.length <= 100 && seenIds.add(id)) { "معرّف مصدر مفقود أو مكرر" }
+                require(LearningSourceLinkRules.isValidSourceId(id) && seenIds.add(id)) { "معرّف مصدر مفقود أو مكرر" }
                 val type = runCatching { LearningSourceType.valueOf(row.optString("type")) }.getOrNull()
                     ?: error("نوع مصدر غير معروف")
                 val rawTitle = row.optString("title")
