@@ -83,6 +83,41 @@ class SensitiveDataRedactorTest {
         assertTrue(preview.redactedText.length < 1600)
     }
 
+
+    @Test fun masksJwtTokensWithoutMaskingAdjacentLabels() {
+        val jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.signatureValue123"
+        val result = SensitiveDataRedactor.redact("Authorization: $jwt")
+        assertFalse(result.text.contains(jwt))
+        assertTrue(result.text.contains("Authorization"))
+        assertTrue(result.categories.contains("رموز JWT"))
+    }
+
+    @Test fun masksPemPrivateKeyBlocksAcrossMultipleLines() {
+        val pem = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----"
+        val result = SensitiveDataRedactor.redact("key:\n$pem\nend")
+        assertFalse(result.text.contains("MIIEvQIBADANBgkqhkiG9w0BAQEFAASC"))
+        assertTrue(result.text.contains("[REDACTED]"))
+        assertTrue(result.categories.contains("مفاتيح تشفير خاصة"))
+    }
+
+    @Test fun masksCompressedAndFullIpv6Addresses() {
+        val compressed = "2001:db8::1"
+        val loopback = "::1"
+        val full = "2001:0db8:0000:0000:0000:ff00:0042:8329"
+        val result = SensitiveDataRedactor.redact("src=$compressed host=$loopback dst=$full")
+        assertFalse(result.text.contains(compressed))
+        assertFalse(result.text.contains(loopback))
+        assertFalse(result.text.contains(full))
+        assertEquals(3, result.categoryCounts["عناوين IPv6"])
+    }
+
+
+    @Test fun doesNotMisclassifyMacAddressAsIpv6() {
+        val result = SensitiveDataRedactor.redact("mac=AA:BB:CC:DD:EE:FF")
+        assertEquals(1, result.categoryCounts["عناوين MAC"])
+        assertFalse(result.categoryCounts.containsKey("عناوين IPv6"))
+    }
+
     @Test fun leavesOrdinaryDiagnosticTextReadable() {
         val source = "TCP 443 is open; request returned HTTP 200."
         val result = SensitiveDataRedactor.redact(source)

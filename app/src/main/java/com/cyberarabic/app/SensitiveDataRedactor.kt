@@ -22,6 +22,9 @@ internal object SensitiveDataRedactor {
         ),
         "مفاتيح GitHub" to Regex("""\bgh[pousr]_[A-Za-z0-9_]{20,}\b"""),
         "مفاتيح AWS" to Regex("""\bAKIA[0-9A-Z]{16}\b"""),
+        "رموز JWT" to Regex("""(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])"""),
+        "مفاتيح تشفير خاصة" to Regex("""(?s)-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----.*?-----END \1-----"""),
+        "عناوين IPv6" to Regex("""(?i)(?<![0-9a-f:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?=[0-9a-f:]*::)(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4})(?![0-9a-f:])"""),
         "بيانات دخول داخل URL" to Regex("""(?i)\b(https?://)[^/\s:@]+:[^/\s@]+@"""),
         "عناوين بريد" to Regex("""(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"""),
         "عناوين IPv4" to Regex(
