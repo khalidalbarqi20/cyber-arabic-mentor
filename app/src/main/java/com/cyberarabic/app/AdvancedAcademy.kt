@@ -78,9 +78,9 @@ internal object AdvancedAcademyCatalog {
     )
 }
 
-private fun savedSet(context: Context, key: String): MutableSet<String> =
+private fun savedSet(context: Context, key: String): Set<String> =
     context.getSharedPreferences("cyber_arabic_advanced_academy", Context.MODE_PRIVATE)
-        .getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
+        .getStringSet(key, emptySet())?.toSet() ?: emptySet()
 
 @Composable
 private fun SectionHeader(title: String, subtitle: String) {
@@ -94,7 +94,7 @@ private fun SectionHeader(title: String, subtitle: String) {
 fun VulnerabilitiesScreen(context: Context, modifier: Modifier = Modifier) {
     var area by remember { mutableStateOf("الكل") }
     var expanded by remember { mutableStateOf<String?>(null) }
-    var mastered by remember { mutableStateOf(savedSet(context, "vulnerabilities_mastered")) }
+    var mastered by remember { mutableStateOf<Set<String>>(savedSet(context, "vulnerabilities_mastered")) }
     val areas = listOf("الكل") + AdvancedAcademyCatalog.areas
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
         SectionHeader("الثغرات الشائعة", "مرجع تعليمي دفاعي: المفهوم، المؤشرات، مختبر آمن، الإصلاح، والتحقق. لا تختبر إلا أنظمة تملكها أو لديك تصريح واضح عليها.")
@@ -118,7 +118,7 @@ fun VulnerabilitiesScreen(context: Context, modifier: Modifier = Modifier) {
                         Text("كيف تتحقق من الإصلاح؟", fontWeight = FontWeight.Bold); Text(item.verification)
                         Text("خطأ شائع", fontWeight = FontWeight.Bold); Text(item.commonMistake)
                         OutlinedButton(onClick = {
-                            mastered = mastered.toMutableSet().apply { add(item.id) }
+                            mastered = mastered + item.id
                             context.getSharedPreferences("cyber_arabic_advanced_academy", Context.MODE_PRIVATE).edit().putStringSet("vulnerabilities_mastered", mastered).apply()
                         }, enabled = item.id !in mastered) { Text(if (item.id in mastered) "تم إتقانها" else "علّمها كمكتملة") }
                     }
@@ -157,7 +157,7 @@ fun RealWorldPuzzlesScreen(context: Context, modifier: Modifier = Modifier) {
     var selected by remember { mutableStateOf<Int?>(null) }
     var hintLevel by remember { mutableIntStateOf(0) }
     var showSolution by remember { mutableStateOf(false) }
-    var completed by remember { mutableStateOf(savedSet(context, "incident_puzzles_completed")) }
+    var completed by remember { mutableStateOf<Set<String>>(savedSet(context, "incident_puzzles_completed")) }
     val puzzle = AdvancedAcademyCatalog.puzzles[index]
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
         SectionHeader("ألغاز من حوادث واقعية", "حلل الأدلة واختر الإجراء أو التفسير. السيناريوهات محاكاة تعليمية مستوحاة من حوادث منشورة؛ لا تنفذ الاختراقات التاريخية ولا تستهدف أنظمة حقيقية.")
@@ -179,7 +179,7 @@ fun RealWorldPuzzlesScreen(context: Context, modifier: Modifier = Modifier) {
         }
         Button(onClick = {
             if (selected == puzzle.correctIndex) {
-                completed = completed.toMutableSet().apply { add(puzzle.id) }
+                completed = completed + puzzle.id
                 context.getSharedPreferences("cyber_arabic_advanced_academy", Context.MODE_PRIVATE).edit().putStringSet("incident_puzzles_completed", completed).apply()
             }
         }, enabled = selected != null) { Text("تحقق من تحليلي") }
