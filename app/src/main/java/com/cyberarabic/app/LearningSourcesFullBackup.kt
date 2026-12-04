@@ -55,9 +55,9 @@ internal object LearningSourcesFullBackup {
             "توجد ارتباطات تشير إلى مصدر غير موجود أو هدف غير صالح"
         }
         require(sources.all { source ->
-            source.title.length <= 120 && source.category.length <= 60 &&
-                (source.type != LearningSourceType.TEXT || source.content.length <= 20000) &&
-                (source.type != LearningSourceType.LINK || source.content.length <= 2048)
+            LearningSourcesFullBackupRules.hasValidTextFields(
+                source.type, source.title, source.content, source.category, source.mimeType
+            )
         }) { "بيانات أحد المصادر تتجاوز الحدود المسموحة؛ لم تُنشأ نسخة ناقصة" }
         val manifestSources = JSONArray()
         val zip = ZipOutputStream(output.buffered())
