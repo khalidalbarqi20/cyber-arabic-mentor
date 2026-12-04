@@ -153,7 +153,7 @@ internal object LearningSourcesFullBackup {
                     val entry = zip.nextEntry ?: break
                     entries++
                     require(entries <= MAX_SOURCES + 1) { "ملف النسخة يحتوي عناصر أكثر من المسموح" }
-                    require(seenArchiveEntries.add(entry.name)) { "ملف النسخة يحتوي عنصراً مكرراً" }
+                    require(LearningSourcesFullBackupRules.registerUniqueArchiveEntry(entry.name, seenArchiveEntries)) { "ملف النسخة يحتوي عنصراً مكرراً" }
                     require(!entry.isDirectory) { "المجلدات غير مسموحة داخل النسخة" }
                     when {
                         entry.name == "manifest.json" -> {
@@ -238,7 +238,7 @@ internal object LearningSourcesFullBackup {
                         require(staged.length() in 1..maxItem) { "حجم المرفق غير صالح للمصدر «$title»" }
                         val expectedHash = row.optString("mediaSha256")
                         require(expectedHash.matches(Regex("[a-fA-F0-9]{64}"))) { "بصمة المرفق غير صالحة" }
-                        require(staged.sha256().equals(expectedHash, ignoreCase = true)) { "فشل التحقق من سلامة المرفق «$title»" }
+                        require(LearningSourcesFullBackupRules.digestMatches(expectedHash, staged.sha256())) { "فشل التحقق من سلامة المرفق «$title»" }
                         require(row.optLong("mediaBytes", -1L) == staged.length()) { "حجم المرفق لا يطابق بيانات النسخة" }
                         mediaEntryBySource[id] = mediaEntry
                     }
