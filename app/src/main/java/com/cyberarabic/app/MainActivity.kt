@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
 fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsumed: () -> Unit = {}) {
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var tab by remember { mutableIntStateOf(25) }
+    BackHandler(enabled = tab != 25) { tab = 25 }
     var sectionMenuExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(incomingShare) { if (incomingShare != null) tab = 15 }
     var endpoint by remember {
@@ -123,6 +125,13 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                         Column {
                             Text("سايبر عربي", fontWeight = FontWeight.Bold)
                             Text("معلّم الأمن السيبراني", style = MaterialTheme.typography.labelSmall)
+                        }
+                    },
+                    navigationIcon = {
+                        if (tab != 25) {
+                            IconButton(onClick = { tab = 25 }) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = "رجوع")
+                            }
                         }
                     },
                     actions = {
