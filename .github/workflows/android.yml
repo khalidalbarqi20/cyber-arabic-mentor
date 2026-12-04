@@ -53,6 +53,15 @@ jobs:
       - name: Run Android lint
         run: gradle --no-daemon lintDebug
 
+      - name: Upload Android lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CyberArabic-android-lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
