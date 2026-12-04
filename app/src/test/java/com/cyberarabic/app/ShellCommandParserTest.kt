@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ShellCommandParserTest {
+    @Test fun rejectsOversizedCommandsWithoutTokenizingThem() {
+        val parsed = ShellCommandParser.parse("x".repeat(ShellCommandParser.MAX_INPUT_CHARS + 1))
+        assertTrue(parsed.segments.isEmpty())
+        assertTrue(parsed.warnings.any { it.contains("4096") })
+        val safety = CommandSafetyAnalyzer.analyze("x".repeat(ShellCommandParser.MAX_INPUT_CHARS + 1))
+        assertEquals(CommandRisk.BLOCKED, safety.risk)
+        assertFalse(safety.handoffAllowed)
+    }
+
     @Test fun quotedWhitespaceRemainsInsideOneArgument() {
         val parsed = ShellCommandParser.parse("grep -n 'error message' notes.txt")
         assertEquals(listOf("grep", "-n", "error message", "notes.txt"), parsed.segments.single().tokens)
