@@ -302,11 +302,12 @@ internal class MissionEngine private constructor(
   cat <file>                  قراءة ملف
   grep [-R] <text> <path>     البحث في الملفات
   find <path> -name <pattern> البحث عن ملف
-  lab simulate-leak           محاكاة إثبات التعرض
-  lab rotate-demo-key         إصلاح المفتاح التجريبي
-  lab verify                  التحقق من الإصلاح
+  ip                          عرض واجهات الشبكة الافتراضية (إن وجدت)
+  nmap -sV <target>            فحص جهاز معرف في عالم المهمة فقط
+  lab <action>                تنفيذ إجراء المهمة بعد استيفاء شروطه
+  lab verify                  التحقق من المعالجة
   lab report                  إنشاء تقرير المهمة
-ملاحظة: لا يتم تشغيل أوامر النظام الحقيقية أو الاتصال بالشبكة.
+ملاحظة: أوامر الشبكة تقرأ بيانات المهمة فقط؛ لا يتم تشغيل أوامر النظام أو فتح اتصالات.
 """.trimIndent()
 
     private fun advanceIf(expected: MissionPhase, next: MissionPhase) {
