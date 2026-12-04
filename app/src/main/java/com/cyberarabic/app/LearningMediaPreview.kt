@@ -31,6 +31,12 @@ internal fun LearningImagePreview(uriString: String, modifier: Modifier = Modifi
     var failed by remember(uriString) { mutableStateOf(false) }
     var loading by remember(uriString) { mutableStateOf(true) }
 
+    DisposableEffect(bitmap) {
+        onDispose {
+            bitmap?.let { if (!it.isRecycled) it.recycle() }
+        }
+    }
+
     LaunchedEffect(uriString) {
         loading = true
         val decoded = withContext(Dispatchers.IO) {
@@ -39,9 +45,13 @@ internal fun LearningImagePreview(uriString: String, modifier: Modifier = Modifi
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
                 require(bounds.outWidth > 0 && bounds.outHeight > 0) { "الصورة غير متاحة" }
+                require(bounds.outWidth <= 12000 && bounds.outHeight <= 12000) { "أبعاد الصورة تتجاوز الحد المدعوم" }
                 var sample = 1
                 while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
-                val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
                 context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
                     ?: error("تعذر قراءة الصورة")
             }

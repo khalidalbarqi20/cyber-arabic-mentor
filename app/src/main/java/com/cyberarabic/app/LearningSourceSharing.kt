@@ -7,16 +7,18 @@ import android.net.Uri
 
 internal object LearningSourceSharing {
     fun fromSharedText(rawText: String?, rawSubject: String?): LearningSource? {
-        val text = rawText?.trim().orEmpty()
+        if (rawText == null || rawText.length > 20000) return null
+        val text = rawText.trim()
         if (text.isBlank()) return null
         val looksLikeLink = text.startsWith("http://", ignoreCase = true) ||
             text.startsWith("https://", ignoreCase = true)
+        if (looksLikeLink && text.length > 2048) return null
         val isLink = LearningSourceRules.isValidWebLink(text)
         if (looksLikeLink && !isLink) return null
         val type = if (isLink) LearningSourceType.LINK else LearningSourceType.TEXT
         val maxLength = if (type == LearningSourceType.LINK) 2048 else 20000
         if (text.length > maxLength) return null
-        val title = rawSubject?.trim().orEmpty().ifBlank { if (isLink) "رابط وارد" else "مشاركة واردة" }.take(120)
+        val title = rawSubject?.take(121)?.trim().orEmpty().ifBlank { if (isLink) "رابط وارد" else "مشاركة واردة" }.take(120)
         return LearningSource(
             id = java.util.UUID.randomUUID().toString(),
             type = type,
@@ -25,10 +27,13 @@ internal object LearningSourceSharing {
         )
     }
 
-    fun mediaTypeForMime(mimeType: String): LearningSourceType? = when {
-        mimeType.lowercase().startsWith("image/") -> LearningSourceType.IMAGE
-        mimeType.lowercase().startsWith("video/") -> LearningSourceType.VIDEO
-        else -> null
+    fun mediaTypeForMime(mimeType: String): LearningSourceType? {
+        if (mimeType.isBlank() || mimeType.length > 120) return null
+        return when {
+            mimeType.lowercase().startsWith("image/") -> LearningSourceType.IMAGE
+            mimeType.lowercase().startsWith("video/") -> LearningSourceType.VIDEO
+            else -> null
+        }
     }
 
     fun share(context: Context, source: LearningSource) {

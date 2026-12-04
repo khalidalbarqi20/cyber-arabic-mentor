@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ResultAnalyzerStructuredTest {
+    @Test fun rejectsOversizedDiagnosticInputBeforeParsing() {
+        val result = ResultAnalyzer.analyze("x".repeat(IncidentTimelineAnalyzer.MAX_INPUT_CHARS + 1))
+        assertTrue(result.contains("1,000,000"))
+        assertTrue(result.contains("قسّم السجل"))
+    }
+
     @Test fun nmapOutputSummarizesPortStatesWithoutCallingOpenPortsVulnerable() {
         val output = """
             Nmap scan report for 192.168.1.10

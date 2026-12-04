@@ -11,7 +11,7 @@ internal object LegacyLearningDataParser {
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: continue
                 val type = runCatching { LearningSourceType.valueOf(item.optString("type")) }.getOrNull() ?: continue
-                val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val id = item.optString("id").takeIf { LearningSourceLinkRules.isValidSourceId(it) } ?: continue
                 add(
                     LearningSource(
                         id = id,
@@ -29,14 +29,18 @@ internal object LegacyLearningDataParser {
         }
     }
 
-    fun parseLinks(raw: String): Map<String, List<String>> {
+    fun parseLinks(raw: String, validSourceIds: Set<String>? = null): Map<String, List<String>> {
         val json = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
         return buildMap {
             val keys = json.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
                 val ids = json.optJSONArray(key) ?: JSONArray()
-                val values = (0 until ids.length()).map { ids.optString(it) }.filter { it.isNotBlank() }.distinct()
+                if (!LearningSourceLinkRules.isValidTargetKey(key)) continue
+                val values = (0 until ids.length())
+                    .map { ids.optString(it) }
+                    .filter { LearningSourceLinkRules.isValidSourceId(it) && (validSourceIds == null || it in validSourceIds) }
+                    .distinct()
                 if (values.isNotEmpty()) put(key, values)
             }
         }

@@ -47,7 +47,8 @@ internal class LocalLearningDatabase private constructor(context: Context) :
         try {
             val oldSources = context.getSharedPreferences(OLD_SOURCES_PREFS, Context.MODE_PRIVATE)
                 .getString(OLD_SOURCES_KEY, "[]") ?: "[]"
-            LegacyLearningDataParser.parseSources(oldSources).forEach { source ->
+            val migratedSources = LegacyLearningDataParser.parseSources(oldSources)
+            migratedSources.forEach { source ->
                 val values = ContentValues().apply {
                     put("id", source.id)
                     put("type", source.type.name)
@@ -64,7 +65,8 @@ internal class LocalLearningDatabase private constructor(context: Context) :
 
             val oldLinks = context.getSharedPreferences(OLD_LINKS_PREFS, Context.MODE_PRIVATE)
                 .getString(OLD_LINKS_KEY, "{}") ?: "{}"
-            LegacyLearningDataParser.parseLinks(oldLinks).forEach { (target, sourceIds) ->
+            val validSourceIds = migratedSources.map { it.id }.toSet()
+            LegacyLearningDataParser.parseLinks(oldLinks, validSourceIds).forEach { (target, sourceIds) ->
                 sourceIds.forEach { sourceId ->
                     val values = ContentValues().apply {
                         put("target_key", target)

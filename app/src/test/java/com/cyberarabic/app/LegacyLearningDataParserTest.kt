@@ -32,6 +32,20 @@ class LegacyLearningDataParserTest {
         assertEquals(listOf("source-b"), parsed["labstep:2"])
     }
 
+    @Test fun filtersInvalidLegacyIdsAndOrphanedOrMalformedLinks() {
+        val raw = JSONObject()
+            .put("lesson:valid", JSONArray().put("source-a").put("missing"))
+            .put(" lesson:bad ", JSONArray().put("source-a"))
+            .put("lesson:control\nkey", JSONArray().put("source-a"))
+        val parsed = LegacyLearningDataParser.parseLinks(raw.toString(), setOf("source-a"))
+        assertEquals(mapOf("lesson:valid" to listOf("source-a")), parsed)
+
+        val rows = JSONArray()
+            .put(JSONObject().put("id", " source-padded ").put("type", "TEXT").put("title", "عنوان").put("content", "نص"))
+            .put(JSONObject().put("id", "source-valid").put("type", "TEXT").put("title", "عنوان").put("content", "نص"))
+        assertEquals(listOf("source-valid"), LegacyLearningDataParser.parseSources(rows.toString()).map { it.id })
+    }
+
     @Test fun malformedLegacyPayloadsDoNotCrashMigration() {
         assertTrue(LegacyLearningDataParser.parseSources("{broken").isEmpty())
         assertTrue(LegacyLearningDataParser.parseLinks("{broken").isEmpty())

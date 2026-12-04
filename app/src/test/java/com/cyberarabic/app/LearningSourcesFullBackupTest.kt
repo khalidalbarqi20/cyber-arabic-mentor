@@ -68,6 +68,14 @@ class LearningSourcesFullBackupTest {
         ))
     }
 
+    @Test fun rejectsMalformedSourceAndTargetIdentifiersForBackup() {
+        assertTrue(LearningSourceLinkRules.isValidSourceId("source-1"))
+        assertFalse(LearningSourceLinkRules.isValidSourceId(" source-1 "))
+        assertFalse(LearningSourceLinkRules.isValidSourceId("source\nid"))
+        assertTrue(LearningSourceLinkRules.isValidTargetKey("lesson:basics"))
+        assertFalse(LearningSourceLinkRules.isValidTargetKey("lesson:\ninvalid"))
+    }
+
     @Test fun verifiesSha256AndRejectsDigestMismatch() {
         val digest = LearningSourcesFullBackupRules.sha256Hex("archive-media".toByteArray())
         assertEquals("d402d4e0c665b5be9ee4c0f6d9fffd59bff19d35ae4d8dd2775055c9556c1293", digest)
