@@ -477,111 +477,60 @@
 
 لا تعتبر هذه النسخة بديلاً عن مراجعة الأوامر. لا تفحص إلا أجهزة أو شبكات تملكها أو لديك تصريح واضح لاختبارها.
 
-## اسم المستودع المقترح
+## المستودع الحالي والعمل من Termux
 
-`cyber-arabic-mentor`
-
-الرابط بعد إنشائه على حساب GitHub:
-
+المستودع موجود بالفعل على GitHub:
 `https://github.com/khalidalbarqi20/cyber-arabic-mentor`
 
-إذا كان اسم حسابك مختلفاً، استبدل `khalidalbarqi20` باسم حسابك في أوامر GitHub.
-
-## أسهل طريقة: رفع المشروع وبناء APK من Termux عبر GitHub Actions
-
-لا تحتاج Android Studio ولا Gradle مثبتاً على جهازك. تحتاج اتصال إنترنت وحساب GitHub. افتح Termux على جهاز Lenovo، ثم نفّذ الأوامر التالية بالترتيب.
-
-### 1) تثبيت الأدوات
+### تنزيل نسخة المشروع على جهاز Android
 
 ```bash
-pkg update -y && pkg upgrade -y
-pkg install git gh unzip -y
+pkg update -y
+pkg install git gh -y
+mkdir -p ~/projects
+cd ~/projects
+git clone https://github.com/khalidalbarqi20/cyber-arabic-mentor.git
+cd cyber-arabic-mentor
 ```
 
-### 2) فك ملف ZIP
+لا تحتاج إلى تنزيل ZIP قديم أو إنشاء مستودع جديد.
 
-نزّل ملف `CyberArabic_GitHub_Ready.zip` إلى مجلد Download في جهازك، ثم:
-
-```bash
-termux-setup-storage
-cd ~/storage/downloads
-unzip CyberArabic_GitHub_Ready.zip
-cd CyberArabic
-```
-
-إذا كان اسم الملف أو مكانه مختلفاً، عدّل مسار `cd` واسم ZIP بما يطابق ما لديك.
-
-### 3) تسجيل الدخول إلى GitHub
+### تسجيل الدخول عند الحاجة إلى رفع تعديلات
 
 ```bash
 gh auth login
 ```
 
-اختر:
-- GitHub.com
-- HTTPS
-- Login with a web browser
+اختر GitHub.com وHTTPS، ثم أكمل المصادقة عبر المتصفح. لا تشارك رمز المصادقة أو أي بيانات اعتماد.
 
-سيظهر رمز؛ افتح الرابط، أدخل الرمز، ووافق على الصلاحيات من GitHub.
-
-### 4) إنشاء المستودع ورفع المشروع
+### تحديث النسخة المحلية
 
 ```bash
-git init -b main
-git add .
-git commit -m "Initial CyberArabic Android project"
-gh repo create cyber-arabic-mentor --public --source=. --remote=origin --push
+cd ~/projects/cyber-arabic-mentor
+git pull --ff-only
 ```
 
-هذا الأمر ينشئ مستودعاً عاماً باسم `cyber-arabic-mentor` داخل الحساب الذي سجلت الدخول به، ثم يرفع الملفات. إذا تبي المستودع خاصاً، استبدل `--public` بـ `--private`.
+### بناء APK من GitHub Actions
 
-إذا ظهرت رسالة أن المستودع موجود مسبقاً، لا تعِد إنشاءه؛ اربط المستودع الموجود أو اختر اسماً آخر. مثال للربط بمستودع موجود:
+1. افتح [المستودع](https://github.com/khalidalbarqi20/cyber-arabic-mentor).
+2. انتقل إلى **Actions** ثم **Android APK**.
+3. افتح أحدث تشغيل ناجح على فرع `main`.
+4. نزّل artifact باسم `CyberArabic-debug-apk`.
+5. فك ZIP وثبّت `app-debug.apk` على Android.
 
-```bash
-git remote add origin https://github.com/USERNAME/cyber-arabic-mentor.git
-git push -u origin main
-```
+البناء يشغّل اختبارات الوحدة، وفحص Android Lint، ثم يبني APK ويرفعه. لا تعتبر البناء ناجحاً حتى تظهر نتيجة Success وملف artifact فعلي.
 
-استبدل `USERNAME` باسم حسابك، ولا تنفّذ `git remote add` إذا كان `origin` مضافاً مسبقاً.
+### رفع تعديلاتك بعد تحرير الملفات
 
-### 5) بناء APK
-
-بعد الرفع، افتح صفحة المستودع على GitHub ثم:
-
-1. ادخل تبويب **Actions**.
-2. افتح سير العمل **Android APK**.
-3. انتظر حتى يصبح التنفيذ أخضر (نجاح).
-4. افتح تنفيذ البناء الناجح.
-5. من قسم **Artifacts** نزّل `CyberArabic-debug-apk`.
-6. فك ضغط الملف الذي نزل؛ ستجد `app-debug.apk`.
-7. افتح APK على جهاز Android وثبّته. قد يطلب النظام السماح بالتثبيت من هذا المصدر.
-
-البناء يعمل تلقائياً عند كل Push إلى `main`، ويمكن تشغيله يدوياً من Actions عبر **Run workflow**.
-
-## تحديث المشروع لاحقاً من Termux
-
-بعد تعديل الملفات داخل مجلد المشروع:
+نفّذ ذلك فقط من نسخة تملك صلاحية الكتابة عليها:
 
 ```bash
-cd ~/storage/downloads/CyberArabic
 git add .
 git commit -m "Describe your change"
 git push
 ```
 
-ثم نزّل APK الجديد من أحدث تشغيل ناجح في Actions.
-
-## البناء محلياً على كمبيوتر
-
-يتطلب JDK 17 وAndroid SDK وGradle 8.9. من مجلد المشروع:
-
-```bash
-gradle assembleDebug
-```
-
-الناتج:
-
-`app/build/outputs/apk/debug/app-debug.apk`
+كل تغيير مرفوع إلى `main` يطلق بناءً جديداً تلقائياً. لا ترفع ملفات مفاتيح API أو كلمات المرور أو بياناتك الخاصة.
 
 ## ملاحظات أمنية وخصوصية
 
