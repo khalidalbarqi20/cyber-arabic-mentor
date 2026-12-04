@@ -50,6 +50,9 @@ jobs:
           fi
           exit "$test_status"
 
+      - name: Run Android lint
+        run: gradle --no-daemon lintDebug
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
