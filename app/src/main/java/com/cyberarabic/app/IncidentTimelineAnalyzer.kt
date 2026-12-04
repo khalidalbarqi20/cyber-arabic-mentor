@@ -122,13 +122,15 @@ internal object IncidentTimelineAnalyzer {
                 runCatching { JSONObject(trimmed) }.getOrNull()?.let { listOf(it) }.orEmpty()
             }
         }
-        return objects.filter { it.optString("event_type") == "alert" }.mapNotNull { item ->
+        return objects.filter {
+            it.optString("event_type") in setOf("alert", "dns", "http", "tls")
+        }.mapNotNull { item ->
             val timestamp = parseIsoTimestamp(item.optString("timestamp")) ?: return@mapNotNull null
+            val eventType = item.optString("event_type")
             val alert = item.optJSONObject("alert") ?: JSONObject()
-            val signature = safeField(alert.optString("signature", "تنبيه بلا توقيع"), 180)
-            val category = safeField(alert.optString("category", ""), 120)
-            val severity = alert.optInt("severity", 0).takeIf { it in 1..3 }
-            val action = safeField(alert.optString("action", ""), 40)
+            val dns = item.optJSONObject("dns") ?: JSONObject()
+            val http = item.optJSONObject("http") ?: JSONObject()
+            val tls = item.optJSONObject("tls") ?: JSONObject()
             val source = safeField(item.optString("src_ip", ""), 64)
             val destination = safeField(item.optString("dest_ip", ""), 64)
             val protocol = safeField(item.optString("proto", ""), 16)
@@ -136,12 +138,49 @@ internal object IncidentTimelineAnalyzer {
             val sourcePort = validPort(item.opt("src_port"))
             val destinationPort = validPort(item.opt("dest_port"))
             val flowId = item.opt("flow_id")?.toString()?.takeIf { it.matches(Regex("""\d{1,20}""")) }
-            val indicators = listOf(source, destination).filter { it.isNotBlank() }.toSet()
+            val domain = when (eventType) {
+                "dns" -> safeField(dns.optString("rrname", ""), 253)
+                "http" -> safeField(http.optString("hostname", ""), 253)
+                "tls" -> safeField(tls.optString("sni", ""), 253)
+                else -> ""
+            }
+            val indicators = (listOf(source, destination, domain)
+                .filter { it.isNotBlank() }).toSet()
             val description = buildString {
-                append("تنبيه " + signature)
-                severity?.let { append(" (severity " + it + ")") }
-                if (category.isNotBlank()) append(" | الفئة: " + category)
-                if (action.isNotBlank()) append(" | الإجراء: " + action)
+                when (eventType) {
+                    "alert" -> {
+                        val signature = safeField(alert.optString("signature", "تنبيه بلا توقيع"), 180)
+                        val category = safeField(alert.optString("category", ""), 120)
+                        val severity = alert.optInt("severity", 0).takeIf { it in 1..3 }
+                        val action = safeField(alert.optString("action", ""), 40)
+                        append("تنبيه " + signature)
+                        severity?.let { append(" (severity " + it + ")") }
+                        if (category.isNotBlank()) append(" | الفئة: " + category)
+                        if (action.isNotBlank()) append(" | الإجراء: " + action)
+                    }
+                    "dns" -> {
+                        append("استعلام DNS")
+                        if (domain.isNotBlank()) append(": " + domain)
+                        val recordType = safeField(dns.optString("rrtype", ""), 24)
+                        val responseCode = safeField(dns.optString("rcode", ""), 24)
+                        if (recordType.isNotBlank()) append(" | نوع السجل: " + recordType)
+                        if (responseCode.isNotBlank()) append(" | رمز الاستجابة: " + responseCode)
+                    }
+                    "http" -> {
+                        append("طلب HTTP")
+                        if (domain.isNotBlank()) append(" إلى " + domain)
+                        val method = safeField(http.optString("http_method", ""), 16)
+                        val status = http.opt("status")?.toString()?.toIntOrNull()?.takeIf { it in 100..599 }
+                        if (method.isNotBlank()) append(" | الطريقة: " + method)
+                        status?.let { append(" | الحالة: " + it) }
+                    }
+                    "tls" -> {
+                        append("جلسة TLS")
+                        if (domain.isNotBlank()) append(" | SNI: " + domain)
+                        val version = safeField(tls.optString("version", ""), 32)
+                        if (version.isNotBlank()) append(" | الإصدار: " + version)
+                    }
+                }
                 if (protocol.isNotBlank()) append(" | البروتوكول: " + protocol)
                 if (appProtocol.isNotBlank()) append(" | بروتوكول التطبيق: " + appProtocol)
                 if (source.isNotBlank() || destination.isNotBlank()) {
