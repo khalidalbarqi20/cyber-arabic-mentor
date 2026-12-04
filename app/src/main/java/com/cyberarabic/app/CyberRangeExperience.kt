@@ -230,9 +230,9 @@ internal fun CyberRangeMissionScreen(context: Context, onRunCommand: (String) ->
                     Button(onClick = { onRunCommand(step.command) }, Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.Terminal, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("فتح Termux لتنفيذ الأمر")
+                        Text("شرح الأمر وخيارات المتابعة")
                     }
-                    Text("بعد التنفيذ ارجع لهذه المهمة؛ سنطابق الأمر ورمز الخروج قبل اعتماد الخطوة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("النسخ والشرح يعملان دون Termux. إذا رغبت بالتنفيذ المباشر، فعّله اختيارياً من مختبر الأوامر؛ وإلا نفّذ الأمر يدوياً في Termux ثم راجع النتيجة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (lastCommand == step.command && lastResult.isNotBlank()) {
