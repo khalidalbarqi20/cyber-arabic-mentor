@@ -20,6 +20,9 @@ internal object CommandSafetyAnalyzer {
     fun analyze(raw: String): CommandSafetyReport {
         val input = raw.trim()
         if (input.isEmpty()) return report("", "", CommandRisk.BLOCKED, "لا يوجد أمر لتحليله.", emptyList())
+        if (input.length > ShellCommandParser.MAX_INPUT_CHARS) {
+            return report(input.take(80), "", CommandRisk.BLOCKED, "الأمر تجاوز حد التحليل البالغ 4096 حرفاً؛ لن يتم تسليمه إلى Termux.", emptyList())
+        }
         val parsed = ShellCommandParser.parse(input)
         val features = buildList {
             parsed.operators.forEach { op ->
