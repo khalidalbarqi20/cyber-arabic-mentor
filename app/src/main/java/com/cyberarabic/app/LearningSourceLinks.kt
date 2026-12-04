@@ -33,7 +33,7 @@ internal object LearningSourceLinksStore {
         val links = load(context).toMutableMap()
         val currentIds = links[targetKey].orEmpty()
         if (sourceId in currentIds) return
-        val total = links.values.fold(0L) { count, ids -> count + ids.size }
+        val total = links.values.fold(0L) { count, ids -> count + ids.distinct().size }
         require(LearningSourceLinkRules.isWithinLimit(total + 1)) { "وصلت الروابط إلى الحد الأقصى وهو 20000" }
         links[targetKey] = currentIds + sourceId
         save(context, links)
