@@ -19,7 +19,9 @@ class LearningSourceSharingTest {
         assertEquals("ملاحظة من تطبيق آخر", source?.content)
         assertNull(LearningSourceSharing.fromSharedText("x".repeat(20001), null))
         assertNull(LearningSourceSharing.fromSharedText("https://" + "x".repeat(2100), null))
+        assertNull(LearningSourceSharing.fromSharedText("https://" + "x".repeat(2100), null))
         assertEquals(20000, LearningSourceSharing.fromSharedText("x".repeat(20000), null)?.content?.length)
+        assertNull(LearningSourceSharing.fromSharedText("x".repeat(20001), "z".repeat(1_000_000)))
     }
 
     @Test fun ignoresBlankTextAndClassifiesOnlyImagesAndVideos() {
