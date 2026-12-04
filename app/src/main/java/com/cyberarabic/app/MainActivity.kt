@@ -775,139 +775,144 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommandLabScreen(command: String, onCommand: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val explanation = remember(command) { CommandExplainer.explain(command) }
     val safety = remember(command) { CommandSafetyAnalyzer.analyze(command) }
     val spec = remember(command) { TermuxCommandPolicy.prepare(command) }
-    var termuxInstalled by remember {
-        mutableStateOf(runCatching { context.packageManager.getPackageInfo("com.termux", 0) }.isSuccess)
-    }
-    var permissionGranted by remember {
-        mutableStateOf(context.checkSelfPermission("com.termux.permission.RUN_COMMAND") == PackageManager.PERMISSION_GRANTED)
-    }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        permissionGranted = it
-    }
-    var showConfirmation by remember { mutableStateOf(false) }
-    var executionStatus by remember { mutableStateOf("لم يتم تشغيل أي أمر في هذه الجلسة.") }
     val prefs = remember(context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    var executionEnabled by remember { mutableStateOf(prefs.getBoolean("termux_execution_enabled", false)) }
+    var termuxInstalled by remember { mutableStateOf(runCatching { context.packageManager.getPackageInfo("com.termux", 0) }.isSuccess) }
+    var permissionGranted by remember { mutableStateOf(context.checkSelfPermission("com.termux.permission.RUN_COMMAND") == PackageManager.PERMISSION_GRANTED) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionGranted = it }
+    var showConfirmation by remember { mutableStateOf(false) }
+    var executionStatus by remember { mutableStateOf("الوضع اليدوي مفعّل افتراضياً: انسخ الأمر ونفّذه بنفسك داخل Termux.") }
     var lastResult by remember { mutableStateOf(prefs.getString("termux_last_result", null)) }
 
+    val groups = listOf(
+        "معلومات النظام" to listOf("pwd", "whoami", "uname -a", "date", "uptime"),
+        "التخزين والملفات" to listOf("df -h", "free -h", "ls", "ls -la"),
+        "تشخيص الشبكة المحلية" to listOf("ip addr show", "ip route show", "ping -c 2 127.0.0.1")
+    )
     if (showConfirmation && spec != null) {
         AlertDialog(
             onDismissRequest = { showConfirmation = false },
-            title = { Text("تأكيد تشغيل أمر واحد") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("الأمر الذي سيُرسل إلى Termux:")
-                    Text(spec.displayCommand, fontWeight = FontWeight.Bold)
-                    Text("المسار التنفيذي الثابت: " + spec.executablePath)
-                    Text("المعاملات: " + if (spec.arguments.isEmpty()) "لا توجد" else spec.arguments.joinToString(" "))
-                    Text("الأثر المتوقع: " + spec.impact)
-                    Text("سيُرسل الناتج إلى التطبيق لعرضه. لن تُحفظ موافقتك للأوامر التالية.")
-                    Text("لا تستخدم إلا على جهازك وبصلاحية واضحة.")
+            title = { Text("تأكيد تنفيذ اختياري") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("الأمر: " + spec.displayCommand, fontWeight = FontWeight.Bold)
+                Text("المسار التنفيذي ثابت، ولا يتم تمرير نص حر إلى shell.")
+                Text("الأثر: " + spec.impact)
+                Text("هذه الموافقة لهذا الأمر فقط.")
+            } },
+            confirmButton = { TextButton(onClick = {
+                showConfirmation = false
+                try {
+                    prefs.edit().putString("termux_last_command", spec.displayCommand)
+                        .putLong("termux_command_requested_at", System.currentTimeMillis())
+                        .remove("termux_last_result").putLong("termux_last_result_at", 0L).apply()
+                    TermuxCommandLauncher.launch(context, spec)
+                    executionStatus = "أُرسل الطلب إلى Termux. إذا ظهر خطأ allow-external-apps، عطّل التنفيذ المباشر واستخدم النسخ اليدوي؛ لا يؤثر ذلك على التدريب."
+                } catch (e: Exception) {
+                    executionStatus = "تعذر إرسال الأمر: ${e.message ?: e.javaClass.simpleName}. يمكنك دائماً نسخ الأمر وتشغيله يدوياً."
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showConfirmation = false
-                    try {
-                        prefs.edit()
-                            .putString("termux_last_command", spec.displayCommand)
-                            .putLong("termux_command_requested_at", System.currentTimeMillis())
-                            .remove("termux_last_result")
-                            .putLong("termux_last_result_at", 0L)
-                            .apply()
-                        TermuxCommandLauncher.launch(context, spec)
-                        executionStatus = "أُرسل الطلب إلى خدمة Termux. انتظر النتيجة ثم اضغط تحديث النتيجة."
-                    } catch (e: Exception) {
-                        executionStatus = "تعذر إرسال الأمر: ${e.message ?: e.javaClass.simpleName}. تحقق من صلاحية RUN_COMMAND وإعداد Termux."
-                    }
-                }) { Text("أوافق على هذا الأمر فقط") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showConfirmation = false }) { Text("إلغاء") }
-            }
+            }) { Text("أوافق على هذا الأمر فقط") } },
+            dismissButton = { TextButton(onClick = { showConfirmation = false }) { Text("إلغاء") } }
         )
     }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("مختبر شرح الأوامر", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("لا يُنفّذ أي أمر تلقائياً. التنفيذ الاختياري يتطلب قائمة سماح ضيقة وموافقة منفصلة لكل مرة.")
-        Spacer(Modifier.height(10.dp))
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("مختبر الأوامر", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("تعلّم الأمر أولاً. لا يحتاج النسخ أو الشرح إلى تثبيت Termux أو منح أي صلاحية.")
+        OutlinedTextField(value = command, onValueChange = onCommand, modifier = Modifier.fillMaxWidth(), label = { Text("اكتب أمراً تريد فهمه") }, minLines = 1)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Column(Modifier.padding(12.dp)) {
-                Text("مراجعة السلامة قبل أي تشغيل", fontWeight = FontWeight.Bold)
-                Text("التصنيف: " + when (safety.risk) {
-                    CommandRisk.READ_ONLY -> "استعلام محلي — منخفض المخاطر نسبياً"
-                    CommandRisk.NETWORK_DIAGNOSTIC -> "تشخيص شبكي — يتطلب تصريحاً"
-                    CommandRisk.REQUIRES_REVIEW -> "يتطلب مراجعة يدوية"
-                    CommandRisk.BLOCKED -> "محظور في قائمة التسليم"
-                })
-                Text(safety.reason)
-                if (safety.detectedShellFeatures.isNotEmpty()) Text("مكوّنات shell: " + safety.detectedShellFeatures.joinToString("، "))
-                Text(if (spec != null) "الأمر موجود في قائمة السماح التنفيذية الدقيقة." else "هذا النص غير موجود في قائمة السماح التنفيذية؛ لن يُرسل إلى Termux.")
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = command,
-            onValueChange = onCommand,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("اكتب أمراً تريد فهمه") },
-            minLines = 2
-        )
-        Spacer(Modifier.height(10.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-            Column(Modifier.padding(14.dp)) {
-                Text("الشرح", fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("شرح الأمر", fontWeight = FontWeight.Bold)
                 Text(explanation)
+                Text("مراجعة السلامة: " + when (safety.risk) {
+                    CommandRisk.READ_ONLY -> "استعلام محلي — منخفض المخاطر نسبياً"
+                    CommandRisk.NETWORK_DIAGNOSTIC -> "تشخيص شبكي — راجع النطاق"
+                    CommandRisk.REQUIRES_REVIEW -> "يتطلب مراجعة"
+                    CommandRisk.BLOCKED -> "محظور"
+                }, color = MaterialTheme.colorScheme.secondary)
+                Text(safety.reason, style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(command.trim())) }, enabled = command.isNotBlank(), modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("نسخ الأمر")
+                    }
+                    if (executionEnabled) OutlinedButton(onClick = { if (spec != null) showConfirmation = true }, enabled = spec != null, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null); Spacer(Modifier.width(4.dp)); Text("تنفيذ اختياري")
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Card {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("تكامل Termux الاختياري", fontWeight = FontWeight.Bold)
-                Text(if (termuxInstalled) "تم العثور على حزمة Termux الرسمية." else "لم يتم العثور على Termux (com.termux) على الجهاز.")
-                Text(if (permissionGranted) "صلاحية RUN_COMMAND ممنوحة." else "صلاحية RUN_COMMAND غير ممنوحة؛ اطلبها من Android عند الحاجة.")
-                Text("يتطلب Termux أيضاً ضبط allow-external-apps=true في ملف ~/.termux/termux.properties. لا يغيّر التطبيق هذا الإعداد نيابةً عنك.")
-                Text("استقبال النتائج يتطلب Termux 0.109 أو أحدث.")
-                Button(
-                    onClick = {
+        Text("مكتبة الأوامر حسب الوظيفة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        groups.forEach { (title, commands) ->
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+            commands.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { item ->
+                        Card(Modifier.weight(1f).clickable { onCommand(item) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(item, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                Text(when(item) {
+                                    "pwd" -> "مسار العمل الحالي"
+                                    "whoami" -> "هوية المستخدم"
+                                    "uname -a" -> "معلومات النواة والمعمارية"
+                                    "date" -> "تاريخ ووقت النظام"
+                                    "uptime" -> "مدة تشغيل النظام"
+                                    "df -h" -> "مساحة أنظمة الملفات"
+                                    "free -h" -> "استخدام الذاكرة"
+                                    "ls" -> "قائمة الملفات"
+                                    "ls -la" -> "الملفات المخفية والأذونات"
+                                    "ip addr show" -> "عناوين الواجهات المحلية"
+                                    "ip route show" -> "مسارات الشبكة المحلية"
+                                    else -> "اختبار loopback داخل الجهاز"
+                                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                TextButton(onClick = { onCommand(item) }) { Text("عرض الشرح") }
+                            }
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("التنفيذ عبر Termux — خيار مستقل", fontWeight = FontWeight.Bold)
+                Text("التدريب والنسخ يعملان دون هذا الخيار. لا تطلب صلاحية RUN_COMMAND ولا إعداد allow-external-apps إلا إذا فعّلت التنفيذ بنفسك.")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (executionEnabled) "التنفيذ المباشر مفعّل" else "التنفيذ المباشر متوقف")
+                    Switch(checked = executionEnabled, onCheckedChange = {
+                        executionEnabled = it
+                        prefs.edit().putBoolean("termux_execution_enabled", it).apply()
+                        if (!it) executionStatus = "تم إيقاف التنفيذ المباشر. النسخ اليدوي ما زال متاحاً."
+                    })
+                }
+                if (executionEnabled) {
+                    Text(if (termuxInstalled) "تم العثور على Termux." else "Termux غير مثبت.")
+                    Text(if (permissionGranted) "صلاحية RUN_COMMAND متاحة." else "ستُطلب صلاحية Android فقط عند محاولة التنفيذ.")
+                    Text("قد يتطلب Termux تفعيل allow-external-apps=true يدوياً. هذا الإعداد اختياري ولا يغيّره التطبيق.")
+                    Button(onClick = {
                         termuxInstalled = runCatching { context.packageManager.getPackageInfo("com.termux", 0) }.isSuccess
                         permissionGranted = context.checkSelfPermission("com.termux.permission.RUN_COMMAND") == PackageManager.PERMISSION_GRANTED
                         when {
-                            !termuxInstalled -> executionStatus = "ثبّت Termux من مصدره الرسمي أولاً، ثم أعد المحاولة."
+                            !termuxInstalled -> executionStatus = "ثبّت Termux أو استخدم النسخ اليدوي."
                             !permissionGranted -> permissionLauncher.launch("com.termux.permission.RUN_COMMAND")
-                            spec == null -> executionStatus = "الأمر غير مسموح في قائمة التنفيذ الحالية."
+                            spec == null -> executionStatus = "هذا الأمر غير موجود في قائمة التنفيذ المسموحة."
                             else -> showConfirmation = true
                         }
-                    },
-                    enabled = spec != null
-                ) { Text(if (permissionGranted) "معاينة وموافقة قبل التشغيل" else "طلب الصلاحية ثم المتابعة") }
-                Text(executionStatus, style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { lastResult = prefs.getString("termux_last_result", null) }) { Text("تحديث النتيجة") }
-                    TextButton(onClick = { lastResult = null }) { Text("إخفاء النتيجة") }
-                }
-                if (!lastResult.isNullOrBlank()) {
-                    Divider()
-                    Text("آخر نتيجة مستلمة", fontWeight = FontWeight.Bold)
-                    Text(lastResult.orEmpty())
+                    }, enabled = spec != null) { Text("مراجعة ثم تنفيذ الأمر الحالي") }
+                    Text(executionStatus, style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { lastResult = prefs.getString("termux_last_result", null) }) { Text("تحديث النتيجة") }
+                        TextButton(onClick = { lastResult = null }) { Text("إخفاء") }
+                    }
+                    if (!lastResult.isNullOrBlank()) Text(lastResult.orEmpty(), style = MaterialTheme.typography.bodySmall)
                 }
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        Text("أوامر متاحة للتنفيذ", fontWeight = FontWeight.Bold)
-        Text(
-            "تعرض هذه القائمة الأوامر التي تسمح بها سياسة Termux الحالية فقط. كل أمر يمر بمراجعة وموافقة قبل التشغيل.",
-            style = MaterialTheme.typography.bodySmall
-        )
-        TermuxCommandPolicy.allowedCommands().forEach { allowedCommand ->
-            TextButton(onClick = { onCommand(allowedCommand) }) { Text(allowedCommand) }
         }
     }
 }
