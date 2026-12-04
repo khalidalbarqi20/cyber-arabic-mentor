@@ -24,6 +24,39 @@ class IncidentReportFormatterTest {
         assertTrue(report.contains("راجع التقرير قبل مشاركته"))
     }
 
+
+    @Test fun redactedExportMasksRawInputAndAnalysis() {
+        val raw = "password=top-secret from 192.168.1.20 analyst@example.com"
+        val analysis = "اتصال من 192.168.1.20"
+        val report = IncidentReportFormatter.format(
+            rawInput = raw,
+            analysis = analysis,
+            includeRawInput = true,
+            generatedAtMillis = 0L,
+            redactSensitive = true
+        )
+
+        assertFalse(report.contains("top-secret"))
+        assertFalse(report.contains("192.168.1.20"))
+        assertFalse(report.contains("analyst@example.com"))
+        assertTrue(report.contains("[REDACTED]"))
+        assertTrue(report.contains("إخفاء آلي محلي"))
+        assertTrue(report.contains("راجع التقرير يدوياً"))
+    }
+
+    @Test fun redactionCanBeDisabledExplicitly() {
+        val raw = "password=top-secret"
+        val report = IncidentReportFormatter.format(
+            rawInput = raw,
+            analysis = "نتيجة",
+            includeRawInput = true,
+            generatedAtMillis = 0L,
+            redactSensitive = false
+        )
+        assertTrue(report.contains("top-secret"))
+        assertTrue(report.contains("لم يُفعّل الإخفاء الآلي"))
+    }
+
     @Test fun includedRawInputIsBoundedToOneHundredThousandCharacters() {
         val raw = "A".repeat(IncidentReportFormatter.MAX_RAW_INPUT_CHARS + 1)
         val report = IncidentReportFormatter.format(raw, "نتيجة", true, 0L)
