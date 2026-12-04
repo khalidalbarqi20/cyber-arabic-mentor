@@ -115,7 +115,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
     }
     val tabs = listOf("المعلّم", "الأكاديمية", "الأدوات", "تحليل النتائج", "مختبر الأوامر", "الإعدادات", "الاختبارات", "المراجعة", "التقدم", "التدريب", "الثغرات", "الحيل", "الألغاز", "المختبرات", "المسارات", "مصادر التعلم", "المشاريع الختامية", "الشبكات المتقدمة", "Windows وAD", "SOC وSIEM", "الأدلة الجنائية", "إدارة الثغرات", "أمن Android", "مخطط الدراسة", "أمن السحابة")
 
-    MaterialTheme(colorScheme = darkColorScheme()) {
+    MaterialTheme(colorScheme = cyberRangeDarkColorScheme()) {
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -146,10 +146,18 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                                         onClick = { tab = 25; sectionMenuExpanded = false },
                                         leadingIcon = { Icon(Icons.Default.Home, contentDescription = null) }
                                     )
-                                    tabs.forEachIndexed { index, title ->
+                                    listOf(
+                                        "المعلّم الذكي" to 0,
+                                        "التدريب العملي" to 26,
+                                        "مختبرات الشبكات" to 17,
+                                        "أمن الويب والمختبرات" to 13,
+                                        "SOC والتحليل" to 19,
+                                        "مصادر التعلم" to 15,
+                                        "الإعدادات" to 5
+                                    ).forEach { item ->
                                         DropdownMenuItem(
-                                            text = { Text(title) },
-                                            onClick = { tab = index; sectionMenuExpanded = false }
+                                            text = { Text(item.first) },
+                                            onClick = { tab = item.second; sectionMenuExpanded = false }
                                         )
                                     }
                                 }
@@ -161,9 +169,17 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
             }
         ) { padding ->
             when (tab) {
-                25 -> HomeDashboardScreen(
-                    sections = tabs,
+                25 -> CyberRangeHomeScreen(
+                    context = context,
                     onNavigate = { tab = it },
+                    onOpenMission = { tab = 26 },
+                    modifier = Modifier.padding(padding)
+                )
+                26 -> CyberRangeMissionScreen(
+                    context = context,
+                    onRunCommand = { command ->
+                        if (command.isBlank()) tab = 25 else { draftCommand = command; tab = 4 }
+                    },
                     modifier = Modifier.padding(padding)
                 )
                 0 -> AssistantScreen(
@@ -798,6 +814,10 @@ fun CommandLabScreen(command: String, onCommand: (String) -> Unit, modifier: Mod
                 TextButton(onClick = {
                     showConfirmation = false
                     try {
+                        prefs.edit()
+                            .putString("termux_last_command", spec.displayCommand)
+                            .putLong("termux_command_requested_at", System.currentTimeMillis())
+                            .apply()
                         TermuxCommandLauncher.launch(context, spec)
                         executionStatus = "أُرسل الطلب إلى خدمة Termux. انتظر النتيجة ثم اضغط تحديث النتيجة."
                     } catch (e: Exception) {
