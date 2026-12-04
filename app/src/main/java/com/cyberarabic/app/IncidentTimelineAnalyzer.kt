@@ -32,7 +32,8 @@ internal object IncidentTimelineAnalyzer {
         }
         return buildString {
             append("خط زمني محلي للأحداث الأمنية")
-            append("\nالأحداث المعروضة: " + events.size)
+            append("\nالأحداث المرتبة زمنياً: " + events.size)
+            append("\nالأحداث المعروضة ضمن الحد: " + events.size)
             append("\nحدود الحماية: معالجة أول 1,000,000 حرف كحد أقصى، وبحد أقصى 1,000 حدث لكل مصدر و100 حدث معروض.")
             if (text.length > MAX_INPUT_CHARS) {
                 append("\nتنبيه: تم اقتطاع الإدخال بعد 1,000,000 حرف؛ قد لا تظهر الأحداث اللاحقة.")
