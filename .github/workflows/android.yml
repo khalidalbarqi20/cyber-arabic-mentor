@@ -38,7 +38,17 @@ jobs:
           gradle-version: '8.9'
 
       - name: Run unit tests
-        run: gradle --no-daemon testDebugUnitTest
+        shell: bash
+        run: |
+          set +e
+          gradle --no-daemon testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/cyberarabic-unit-tests.log"
+          test_status=${PIPESTATUS[0]}
+          if [ "$test_status" -ne 0 ] && grep -q "MavenArtifactFetcher" "$RUNNER_TEMP/cyberarabic-unit-tests.log"; then
+            echo "Robolectric artifact download failed; retrying the unit-test task once."
+            gradle --no-daemon testDebugUnitTest
+            exit $?
+          fi
+          exit "$test_status"
 
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
