@@ -1,0 +1,221 @@
+package com.cyberarabic.app
+
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+private val RangeMint = Color(0xFF54E0B0)
+private val RangeCyan = Color(0xFF56C7E8)
+private val RangeViolet = Color(0xFFAE91FF)
+private val RangeAmber = Color(0xFFFFC66D)
+private val RangeSurface = Color(0xFF121C2B)
+private val RangeSurface2 = Color(0xFF1B293B)
+
+internal fun cyberRangeDarkColorScheme() = darkColorScheme(
+    primary = RangeMint, onPrimary = Color(0xFF06251C),
+    secondary = RangeCyan, onSecondary = Color(0xFF06202A),
+    tertiary = RangeViolet, background = Color(0xFF080D17),
+    onBackground = Color(0xFFEAF1FA), surface = RangeSurface,
+    onSurface = Color(0xFFEAF1FA), surfaceVariant = RangeSurface2,
+    onSurfaceVariant = Color(0xFFB7C5D8), outline = Color(0xFF40516A),
+    error = Color(0xFFFF7B83)
+)
+
+private data class RangeTrack(val title: String, val detail: String, val icon: ImageVector, val color: Color, val destination: Int)
+
+@Composable
+internal fun CyberRangeHomeScreen(context: Context, onNavigate: (Int) -> Unit, onOpenMission: () -> Unit, modifier: Modifier = Modifier) {
+    val prefs = remember(context) { context.getSharedPreferences("cyber_arabic_settings", Context.MODE_PRIVATE) }
+    val completed = remember { prefs.getStringSet("range_mission_completed", emptySet())?.size ?: 0 }
+    val tracks = listOf(
+        RangeTrack("الشبكات", "واجهات ومسارات وتشخيص", Icons.Default.Lan, RangeCyan, 17),
+        RangeTrack("أمن الويب", "HTTP والجلسات والثغرات", Icons.Default.Language, RangeViolet, 13),
+        RangeTrack("Linux وTerminal", "أوامر وصلاحيات حقيقية", Icons.Default.Terminal, RangeMint, 4),
+        RangeTrack("SOC والتحليل", "سجلات وتنبيهات وتحقيق", Icons.Default.Security, RangeAmber, 19),
+        RangeTrack("أمن Android", "تطبيقات وأذونات", Icons.Default.PhoneAndroid, RangeCyan, 22),
+        RangeTrack("الأدلة الجنائية", "آثار رقمية وخط زمني", Icons.Default.FindInPage, RangeViolet, 20)
+    )
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("CYBER ARABIC", color = RangeMint, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
+                Text("ميدان التدريب السيبراني", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("تعلّم بالتنفيذ، لا بالمشاهدة فقط", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            Surface(shape = MaterialTheme.shapes.large, color = Color(0xFF12352F)) {
+                Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.Shield, tint = RangeMint, contentDescription = null)
+                    Text("LAB", color = RangeMint, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF142C32)), shape = MaterialTheme.shapes.extraLarge) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("المهمة العملية التالية", color = RangeMint, fontWeight = FontWeight.Bold)
+                    Text("REAL TERMINAL", color = RangeMint, style = MaterialTheme.typography.labelSmall)
+                }
+                Text("استطلاع بيئة Linux", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("نفّذ أوامر فعلية في Termux على جهازك، واجمع معلومات النظام والشبكة المحلية ثم تعلّم تحليلها.", color = Color(0xFFC6D9D9))
+                Text(completed.toString() + " / 6 خطوات مكتملة", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                Button(onClick = onOpenMission, Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = RangeMint, contentColor = Color(0xFF06251C))) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("دخول المختبر", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("مسارات التدريب", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("اختر مجالاً", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        }
+        tracks.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { track ->
+                    Card(Modifier.weight(1f).heightIn(min = 132.dp).clickable { onNavigate(track.destination) }, colors = CardDefaults.cardColors(containerColor = RangeSurface), shape = MaterialTheme.shapes.large) {
+                        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(track.icon, contentDescription = null, tint = track.color)
+                            Text(track.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(track.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("فتح المسار ←", color = track.color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+        Text("وصول سريع", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickRangeAction("المحطة الطرفية", Icons.Default.Terminal, Modifier.weight(1f)) { onNavigate(4) }
+            QuickRangeAction("المعلّم", Icons.Default.SmartToy, Modifier.weight(1f)) { onNavigate(0) }
+            QuickRangeAction("مصادري", Icons.Default.CollectionsBookmark, Modifier.weight(1f)) { onNavigate(15) }
+        }
+        Text("التنفيذ الحقيقي يتم عبر Termux وبموافقة منفصلة لكل أمر. هذا المسار يستهدف جهازك المحلي فقط.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun QuickRangeAction(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 54.dp), contentPadding = PaddingValues(6.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, contentDescription = null)
+            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+    }
+}
+
+private data class RangeMissionStep(val id: String, val title: String, val command: String, val why: String, val explain: String, val expected: String)
+private val rangeMissionSteps = listOf(
+    RangeMissionStep("pwd", "حدد موقع عملك", "pwd", "قبل الاختبار، اعرف المجلد الذي تعمل داخله لتجنب تنفيذ الأوامر في مكان خاطئ.", "يعرض المسار المطلق لمجلد العمل الحالي ولا يغيّر الملفات.", "تظهر عادةً home الخاصة بتطبيق Termux."),
+    RangeMissionStep("whoami", "اعرف هوية المستخدم", "whoami", "الصلاحيات مرتبطة بالحساب الذي ينفذ الأمر.", "يعرض اسم مستخدم العملية. Termux يعمل عادةً بحساب تطبيق معزول وليس root.", "تظهر هوية مستخدم Termux؛ لا تفترض امتلاك صلاحيات root."),
+    RangeMissionStep("uname", "اجمع بصمة النظام", "uname -a", "حدد النواة والمعمارية قبل اختيار الأدوات المتوافقة.", "يعرض اسم النواة وإصدارها واسم الجهاز والمعمارية.", "ابحث عن Linux ومعمارية مثل aarch64 إن ظهرت."),
+    RangeMissionStep("ipaddr", "افحص واجهات الشبكة", "ip addr show", "اعرف الواجهات وعناوين IP المحلية قبل تشخيص الاتصال.", "يعرض الواجهات وعناوين IPv4 وIPv6 المحلية ولا يفحص أجهزة أخرى.", "ابحث عن واجهة نشطة وعنوان محلي؛ تختلف الأسماء حسب الجهاز."),
+    RangeMissionStep("route", "افهم مسار الخروج", "ip route show", "جدول التوجيه يوضح أين يرسل الجهاز الحزم خارج الشبكة المحلية.", "يعرض المسارات والبوابة الافتراضية إن وجدت، ولا يغيّر الإعدادات.", "ابحث عن default via إن كان المسار الافتراضي متاحاً."),
+    RangeMissionStep("loopback", "اختبر Loopback", "ping -c 2 127.0.0.1", "اختبر مكدس TCP/IP المحلي دون إرسال حركة إلى جهاز آخر.", "يرسل حزمتين ICMP إلى الجهاز نفسه. هذا ليس اختباراً للإنترنت.", "النجاح يظهر ردوداً من 127.0.0.1؛ قد تمنع بيئة Android رسائل ICMP.")
+)
+
+@Composable
+internal fun CyberRangeMissionScreen(context: Context, onRunCommand: (String) -> Unit, modifier: Modifier = Modifier) {
+    val prefs = remember(context) { context.getSharedPreferences("cyber_arabic_settings", Context.MODE_PRIVATE) }
+    var completed by remember { mutableStateOf(prefs.getStringSet("range_mission_completed", emptySet())?.toSet() ?: emptySet()) }
+    val step = rangeMissionSteps.firstOrNull { it.id !in completed }
+    val clipboard = LocalClipboardManager.current
+    val lastCommand = prefs.getString("termux_last_command", "").orEmpty()
+    val lastResult = prefs.getString("termux_last_result", "").orEmpty()
+    val requestedAt = prefs.getLong("termux_command_requested_at", 0L)
+    val resultAt = prefs.getLong("termux_last_result_at", 0L)
+    val resultMatches = step != null && lastCommand == step.command && resultAt >= requestedAt && resultAt > 0 && lastResult.contains("رمز الخروج: 0")
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextButton(onClick = { onRunCommand("") }) { Text("← العودة للرئيسية") }
+        Text("MISSION 01 / LINUX", color = RangeMint, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text("استطلاع بيئة Linux", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("مهمة عملية على جهازك — أوامر حقيقية عبر Termux، وليست نتائج محاكاة.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LinearProgressIndicator(progress = { completed.size.toFloat() / rangeMissionSteps.size.toFloat() }, Modifier.fillMaxWidth(), color = RangeMint)
+        Text(completed.size.toString() + " من " + rangeMissionSteps.size + " خطوات مكتملة", color = RangeMint, style = MaterialTheme.typography.labelMedium)
+        if (step == null) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF12352F))) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.EmojiEvents, tint = RangeMint, contentDescription = null)
+                    Text("اكتملت المهمة", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("جمعت معلومات أساسية عن Termux والنظام والشبكة المحلية.", color = Color.White)
+                }
+            }
+        } else {
+            Card(colors = CardDefaults.cardColors(containerColor = RangeSurface), shape = MaterialTheme.shapes.large) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("الخطوة " + (completed.size + 1) + " من " + rangeMissionSteps.size, color = RangeMint)
+                    Text(step.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("لماذا ننفذها؟", fontWeight = FontWeight.Bold)
+                    Text(step.why, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("الأمر الجاهز", fontWeight = FontWeight.Bold)
+                    Surface(color = Color(0xFF050A12), shape = MaterialTheme.shapes.medium) {
+                        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(step.command, Modifier.weight(1f), color = RangeMint)
+                            IconButton(onClick = { clipboard.setText(AnnotatedString(step.command)) }) {
+                                Icon(Icons.Default.ContentCopy, tint = RangeCyan, contentDescription = "نسخ الأمر")
+                            }
+                        }
+                    }
+                    Button(onClick = { onRunCommand(step.command) }, Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Terminal, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("فتح Termux لتنفيذ الأمر")
+                    }
+                    Text("بعد التنفيذ ارجع لهذه المهمة؛ سنطابق الأمر ورمز الخروج قبل اعتماد الخطوة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (lastCommand == step.command && lastResult.isNotBlank()) {
+                Card(colors = CardDefaults.cardColors(containerColor = RangeSurface2)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("نتيجة Termux الأخيرة", color = RangeCyan, fontWeight = FontWeight.Bold)
+                        Text(lastResult.take(2400), style = MaterialTheme.typography.bodySmall)
+                        Text("كيف تقرأ النتيجة؟", fontWeight = FontWeight.Bold)
+                        Text(step.explain)
+                        Text("معيار النجاح", fontWeight = FontWeight.Bold)
+                        Text(step.expected, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (resultMatches) {
+                            Button(onClick = {
+                                completed = completed + step.id
+                                prefs.edit().putStringSet("range_mission_completed", completed).apply()
+                            }, Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = RangeMint, contentColor = Color(0xFF06251C))) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("اعتماد الخطوة والانتقال")
+                            }
+                        } else {
+                            Text("لم تثبت نتيجة ناجحة لهذه الخطوة بعد. تحقق من رمز الخروج ثم أعد التنفيذ.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            } else {
+                Card(colors = CardDefaults.cardColors(containerColor = RangeSurface2)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("شرح ما ستتعلمه", fontWeight = FontWeight.Bold)
+                        Text(step.explain)
+                        Text("ما الذي تبحث عنه؟", fontWeight = FontWeight.Bold)
+                        Text(step.expected, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Text("النطاق: جهازك المحلي وواجهاته فقط. لا يتضمن فحص أجهزة أو شبكات خارج تصريحك.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+internal object CyberRangeCatalog {
+    val missionCommands = rangeMissionSteps.map { it.command }
+    val missionIds = rangeMissionSteps.map { it.id }
+}
