@@ -53,6 +53,8 @@ internal class MissionEngine private constructor(
             "cat" -> readFile(args.drop(1))
             "grep" -> grep(args.drop(1))
             "find" -> find(args.drop(1))
+            "ip" -> showInterfaces()
+            "nmap" -> scanVirtualHost(args.drop(1))
             "lab" -> lab(args.drop(1))
             else -> "الأمر غير معروف في هذا المختبر: $command\nاكتب help لعرض الأوامر المدعومة."
         }
@@ -138,6 +140,57 @@ internal class MissionEngine private constructor(
             .filter { pattern == null || globMatch(it.substringAfterLast('/'), pattern) }
             .sorted()
         return if (matches.isEmpty()) "لم يعثر find على ملفات مطابقة." else matches.joinToString("\n")
+    }
+
+    /** Read-only network discovery against nodes declared in this mission JSON only. */
+    private fun showInterfaces(): String {
+        val network = definition.optJSONObject("world")?.optJSONObject("network")
+            ?: return "لا توجد واجهات شبكة معرفة في هذا العالم الوهمي."
+        val interfaces = network.optJSONArray("interfaces") ?: JSONArray()
+        if (interfaces.length() == 0) return "لا توجد واجهات شبكة افتراضية."
+        return (0 until interfaces.length()).mapNotNull { interfaces.optString(it).takeIf(String::isNotBlank) }
+            .joinToString("\\n")
+    }
+
+    private fun scanVirtualHost(arguments: List<String>): String {
+        val target = arguments.lastOrNull()?.takeIf { !it.startsWith("-") }
+            ?: return "الاستخدام: nmap [-sV] <عنوان-داخل-المختبر>"
+        val network = definition.optJSONObject("world")?.optJSONObject("network")
+            ?: return "nmap: لا توجد شبكة افتراضية في هذه المهمة."
+        val nodes = network.optJSONArray("nodes") ?: JSONArray()
+        val node = (0 until nodes.length()).mapNotNull { nodes.optJSONObject(it) }
+            .firstOrNull { it.optString("ip") == target || it.optString("hostname") == target }
+            ?: return "Host $target: لا يوجد ضمن نطاق الشبكة الوهمية لهذه المهمة. لم يُرسل أي اتصال."
+        val ports = node.optJSONArray("ports") ?: JSONArray()
+        val rows = (0 until ports.length()).mapNotNull { index ->
+            val port = ports.optJSONObject(index) ?: return@mapNotNull null
+            val number = port.optInt("port", -1)
+            if (number !in 1..65535) null else
+                "$number/tcp  ${port.optString("state", "open")}  ${port.optString("service", "unknown")}"
+        }
+        val output = buildString {
+            append("Virtual scan report for ").append(node.optString("ip")).append(" (")
+                .append(node.optString("hostname")).append(")\\n")
+            append("Host is up (simulated).\\n")
+            append(if (rows.isEmpty()) "No declared ports." else rows.joinToString("\\n"))
+            append("\\n\\nتنبيه: هذه نتائج مولّدة من ملف المهمة، وليست فحصاً لشبكة فعلية.")
+        }
+        applyNetworkTriggers(target)
+        return output
+    }
+
+    private fun applyNetworkTriggers(target: String) {
+        val triggers = definition.optJSONArray("networkTriggers") ?: return
+        for (i in 0 until triggers.length()) {
+            val trigger = triggers.optJSONObject(i) ?: continue
+            if (trigger.optString("target") != target) continue
+            if (trigger.optString("fromPhase").let { it.isNotBlank() && it != phase.name }) continue
+            trigger.optString("setFlag").takeIf { it.isNotBlank() }?.let { flags += it }
+            trigger.optString("evidence").takeIf { it.isNotBlank() }?.let { evidence += it }
+            trigger.optString("nextPhase").takeIf { it.isNotBlank() }?.let {
+                phase = runCatching { MissionPhase.valueOf(it) }.getOrDefault(phase)
+            }
+        }
     }
 
     private fun lab(arguments: List<String>): String {
