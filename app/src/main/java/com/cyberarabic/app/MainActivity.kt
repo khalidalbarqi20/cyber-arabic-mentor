@@ -523,8 +523,47 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
     var analyzed by remember { mutableStateOf(false) }
     var includeRawInput by remember { mutableStateOf(false) }
     var redactSensitive by remember { mutableStateOf(true) }
+    var redactionPreview by remember { mutableStateOf<RedactionPreview?>(null) }
     var exportStatus by remember { mutableStateOf("") }
     val result = remember(input, analyzed) { if (analyzed) ResultAnalyzer.analyze(input) else "" }
+    if (redactionPreview != null) {
+        val preview = redactionPreview!!
+        AlertDialog(
+            onDismissRequest = { redactionPreview = null },
+            title = { Text("معاينة الإخفاء قبل التصدير") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("العناصر التي تم إخفاؤها: " + preview.redactionCount, fontWeight = FontWeight.Bold)
+                    if (preview.categoryCounts.isNotEmpty()) {
+                        Text("التوزيع حسب الفئة:")
+                        preview.categoryCounts.forEach { (category, count) ->
+                            Text("• " + category + ": " + count)
+                        }
+                    } else {
+                        Text("لم تعثر القواعد الحالية على أنماط حساسة معروفة.")
+                    }
+                    if (preview.rawInputTruncated) {
+                        Text("تنبيه: معاينة النص الخام محدودة بأول 100,000 حرف.")
+                    }
+                    Text("عينة من النص بعد الإخفاء:")
+                    Text(
+                        preview.redactedText.take(1400),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "هذه معاينة لأنماط معروفة فقط؛ لا تضمن اكتشاف كل الأسرار. راجع التقرير النهائي يدوياً.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { redactionPreview = null }) { Text("إغلاق") }
+            }
+        )
+    }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
         if (uri == null) {
             exportStatus = "تم إلغاء التصدير."
@@ -553,7 +592,7 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
         Text("محلل مخرجات الطرفية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("الصق رسالة الخطأ أو ناتج الأداة. التحليل محلي داخل التطبيق ولا يرسل النص إلى خادم.")
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = input, onValueChange = { onInput(it); analyzed = false; includeRawInput = false; exportStatus = "" }, modifier = Modifier.fillMaxWidth(), minLines = 5, label = { Text("مخرجات الطرفية أو رسالة الخطأ") })
+        OutlinedTextField(value = input, onValueChange = { onInput(it); analyzed = false; includeRawInput = false; redactionPreview = null; exportStatus = "" }, modifier = Modifier.fillMaxWidth(), minLines = 5, label = { Text("مخرجات الطرفية أو رسالة الخطأ") })
         Spacer(Modifier.height(8.dp))
         Button(onClick = { analyzed = true }, enabled = input.isNotBlank()) { Text("حلّل النتيجة") }
         if (analyzed) {
@@ -577,6 +616,12 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
                         "الإخفاء محلي ويغطي أنماطاً شائعة مثل IPv4 والبريد وكلمات المرور ومفاتيح API وبيانات اعتماد HTTP وMAC. قد لا يكتشف كل الأسرار؛ راجع الملف يدوياً.",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    OutlinedButton(
+                        onClick = { redactionPreview = SensitiveDataRedactor.preview(input, result, includeRawInput) },
+                        enabled = redactSensitive
+                    ) {
+                        Text("معاينة النص بعد الإخفاء")
+                    }
                     Button(onClick = { exportLauncher.launch("CyberArabic-Incident-Report.md") }) {
                         Text("حفظ تقرير Markdown")
                     }
