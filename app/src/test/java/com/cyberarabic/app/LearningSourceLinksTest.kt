@@ -6,6 +6,18 @@ import org.junit.Test
 
 class LearningSourceLinksTest {
     @Test
+    fun linkRulesBoundKeysIdsAndTotalCount() {
+        assertTrue(LearningSourceLinkRules.isValidTargetKey("lesson:basics"))
+        assertFalse(LearningSourceLinkRules.isValidTargetKey(" ".repeat(2)))
+        assertFalse(LearningSourceLinkRules.isValidTargetKey("x".repeat(257)))
+        assertTrue(LearningSourceLinkRules.isValidSourceId("source-1"))
+        assertFalse(LearningSourceLinkRules.isValidSourceId("x".repeat(101)))
+        assertTrue(LearningSourceLinkRules.isWithinLimit(20000))
+        assertFalse(LearningSourceLinkRules.isWithinLimit(20001))
+        assertFalse(LearningSourceLinkRules.isWithinLimit(-1))
+    }
+
+    @Test
     fun targetsCoverLessonsLabStepsAndPathwaysWithoutDuplicateKeys() {
         val targets = LearningSourceLinksStore.targets()
         val keys = targets.map { it.key }
