@@ -19,6 +19,12 @@ internal object LearningSourcesBackup {
         val portable = sources.filter {
             it.type == LearningSourceType.TEXT || it.type == LearningSourceType.LINK
         }
+        require(portable.all { source ->
+            source.id.isNotBlank() && source.id.length <= 100 &&
+                source.category.length <= 60 &&
+                LearningSourceRules.validate(source.type, source.title, source.content) == null
+        }) { "توجد مصادر نصية أو روابط غير صالحة؛ لم تُنشأ نسخة ناقصة" }
+        require(portable.map { it.id }.toSet().size == portable.size) { "معرّفات المصادر مكررة" }
         val array = JSONArray()
         portable.forEach { source ->
             array.put(JSONObject().apply {
@@ -50,29 +56,47 @@ internal object LearningSourcesBackup {
         val array = root.optJSONArray("sources") ?: error("قائمة المصادر غير موجودة")
         require(array.length() <= MAX_ITEMS) { "عدد المصادر يتجاوز الحد المسموح" }
         val imported = mutableListOf<LearningSource>()
-        var skipped = root.optInt("skippedAttachmentCount", 0).coerceAtLeast(0)
+        var skipped = root.optInt("skippedAttachmentCount", 0)
+        require(skipped >= 0) { "عدد المرفقات المستثناة غير صالح" }
+        if (root.has("sourceCount")) {
+            require(root.optInt("sourceCount", -1) == array.length()) { "عدد المصادر لا يطابق محتوى النسخة" }
+        }
         val seenIds = mutableSetOf<String>()
         for (index in 0 until array.length()) {
-            val item = array.optJSONObject(index) ?: continue
+            val item = array.optJSONObject(index) ?: error("سجل مصدر غير صالح عند العنصر ${index + 1}")
             val type = runCatching { LearningSourceType.valueOf(item.optString("type")) }.getOrNull()
+                ?: error("نوع مصدر غير معروف عند العنصر ${index + 1}")
             if (type == LearningSourceType.IMAGE || type == LearningSourceType.VIDEO) {
                 skipped++
                 continue
             }
-            if (type != LearningSourceType.TEXT && type != LearningSourceType.LINK) continue
-            val title = item.optString("title").take(120)
-            val content = item.optString("content").take(if (type == LearningSourceType.TEXT) 20000 else 2048)
-            if (LearningSourceRules.validate(type, title, content) != null) continue
-            val candidateId = item.optString("id").take(100)
+            require(type == LearningSourceType.TEXT || type == LearningSourceType.LINK) {
+                "نوع مصدر غير مدعوم عند العنصر ${index + 1}"
+            }
+            val rawTitle = item.optString("title")
+            val rawContent = item.optString("content")
+            val rawCategory = item.optString("category")
+            val candidateId = item.optString("id")
+            require(rawTitle.length <= 120 && rawContent.length <= if (type == LearningSourceType.TEXT) 20000 else 2048) {
+                "حقول المصدر تتجاوز الحدود؛ أُوقف الاستيراد بدلاً من قص البيانات"
+            }
+            require(rawCategory.length <= 60 && candidateId.length <= 100) {
+                "تصنيف المصدر أو معرّفه يتجاوز الحد المسموح"
+            }
+            val title = rawTitle.trim()
+            val content = rawContent.trim()
+            require(LearningSourceRules.validate(type, title, content) == null) {
+                "محتوى غير صالح للمصدر عند العنصر ${index + 1}"
+            }
             val id = if (candidateId.isBlank() || !seenIds.add(candidateId)) {
                 UUID.randomUUID().toString().also { seenIds.add(it) }
             } else candidateId
             imported += LearningSource(
                 id = id,
                 type = type,
-                title = title.trim(),
-                content = content.trim(),
-                category = item.optString("category").take(60).trim(),
+                title = title,
+                content = content,
+                category = rawCategory.trim(),
                 addedAt = item.optLong("addedAt", System.currentTimeMillis()),
                 isFavorite = item.optBoolean("isFavorite", false)
             )
