@@ -55,6 +55,7 @@ internal class MissionEngine private constructor(
             "find" -> find(args.drop(1))
             "ip" -> showInterfaces()
             "nmap" -> scanVirtualHost(args.drop(1))
+            "curl" -> simulatedCurl(args.drop(1))
             "lab" -> lab(args.drop(1))
             else -> "الأمر غير معروف في هذا المختبر: $command\nاكتب help لعرض الأوامر المدعومة."
         }
@@ -141,6 +142,25 @@ internal class MissionEngine private constructor(
             .filter { pattern == null || globMatch(it.substringAfterLast('/'), pattern) }
             .sorted()
         return if (matches.isEmpty()) "لم يعثر find على ملفات مطابقة." else matches.joinToString("\n")
+    }
+
+    /** Simulated HTTP client: reads only the virtual route and files for this mission. */
+    private fun simulatedCurl(arguments: List<String>): String {
+        val url = arguments.lastOrNull() ?: return "الاستخدام: curl http://shop.training/products?id=1"
+        if (!url.startsWith("http://shop.training/")) return "curl: المضيف غير موجود في خادم الويب الوهمي. لم يتم فتح أي اتصال."
+        val route = url.removePrefix("http://shop.training").substringBefore('?')
+        if (route != "/products") return "HTTP/1.1 404 Not Found\nالمسار غير معرّف في خادم التدريب."
+        val query = url.substringAfter('?', "")
+        val unsafe = files["/var/www/shop/query-mode.txt"] == "unsafe"
+        val injection = query.contains("OR", ignoreCase = true) && query.contains("1=1")
+        val output = when {
+            injection && unsafe -> "HTTP/1.1 200 OK\nنتائج وهمية: Notebook, Training Key, Hidden Admin Item\nتم إرجاع سجلات إضافية بسبب بناء الاستعلام غير الآمن."
+            injection && !unsafe -> "HTTP/1.1 200 OK\nنتيجة وهمية واحدة فقط: Notebook\nتم التعامل مع الإدخال كبيانات بعد الإصلاح."
+            query.contains("id=1") -> "HTTP/1.1 200 OK\nنتيجة وهمية: Notebook"
+            else -> "HTTP/1.1 400 Bad Request\nمعامل id مطلوب."
+        }
+        applyTriggers("curl", route, url)
+        return output
     }
 
     /** Read-only network discovery against nodes declared in this mission JSON only. */
@@ -304,6 +324,7 @@ internal class MissionEngine private constructor(
   find <path> -name <pattern> البحث عن ملف
   ip                          عرض واجهات الشبكة الافتراضية (إن وجدت)
   nmap -sV <target>            فحص جهاز معرف في عالم المهمة فقط
+  curl http://shop.training/... طلب HTTP إلى خادم الويب الوهمي فقط
   lab <action>                تنفيذ إجراء المهمة بعد استيفاء شروطه
   lab verify                  التحقق من المعالجة
   lab report                  إنشاء تقرير المهمة
