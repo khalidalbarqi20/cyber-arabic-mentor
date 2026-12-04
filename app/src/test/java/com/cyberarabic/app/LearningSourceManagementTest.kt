@@ -36,4 +36,12 @@ class LearningSourceManagementTest {
         val editedLink = link.copy(content = "https://example.org")
         assertTrue(LearningSourceRules.isValidWebLink(editedLink.content))
     }
+    @Test fun validatesTitleLengthAndUriForEverySourceType() {
+        val mediaUri = "content://com.cyberarabic.app.files/learning-media/photo.jpg"
+        assertNull(LearningSourceRules.validate(LearningSourceType.IMAGE, "صورة", "", mediaUri))
+        assertNull(LearningSourceRules.validate(LearningSourceType.VIDEO, "فيديو", "", mediaUri))
+        assertNotNull(LearningSourceRules.validate(LearningSourceType.IMAGE, "x".repeat(121), "", mediaUri))
+        assertNotNull(LearningSourceRules.validate(LearningSourceType.VIDEO, "فيديو", "", "file:///tmp/video.mp4"))
+    }
+
 }
