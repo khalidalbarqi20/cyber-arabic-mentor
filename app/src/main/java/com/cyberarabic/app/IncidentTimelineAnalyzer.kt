@@ -123,7 +123,7 @@ internal object IncidentTimelineAnalyzer {
             }
         }
         return objects.filter {
-            it.optString("event_type") in setOf("alert", "dns", "http", "tls")
+            it.optString("event_type") in setOf("alert", "dns", "http", "tls", "flow")
         }.mapNotNull { item ->
             val timestamp = parseIsoTimestamp(item.optString("timestamp")) ?: return@mapNotNull null
             val eventType = item.optString("event_type")
@@ -131,6 +131,7 @@ internal object IncidentTimelineAnalyzer {
             val dns = item.optJSONObject("dns") ?: JSONObject()
             val http = item.optJSONObject("http") ?: JSONObject()
             val tls = item.optJSONObject("tls") ?: JSONObject()
+            val flow = item.optJSONObject("flow") ?: JSONObject()
             val source = safeField(item.optString("src_ip", ""), 64)
             val destination = safeField(item.optString("dest_ip", ""), 64)
             val protocol = safeField(item.optString("proto", ""), 16)
@@ -180,6 +181,21 @@ internal object IncidentTimelineAnalyzer {
                         val version = safeField(tls.optString("version", ""), 32)
                         if (version.isNotBlank()) append(" | الإصدار: " + version)
                     }
+                    "flow" -> {
+                        append("تدفق شبكة")
+                        val state = safeField(flow.optString("state", ""), 32)
+                        val reason = safeField(flow.optString("reason", ""), 48)
+                        val packetsToServer = validCounter(flow.opt("pkts_toserver"))
+                        val packetsToClient = validCounter(flow.opt("pkts_toclient"))
+                        val bytesToServer = validCounter(flow.opt("bytes_toserver"))
+                        val bytesToClient = validCounter(flow.opt("bytes_toclient"))
+                        if (state.isNotBlank()) append(" | الحالة: " + state)
+                        if (reason.isNotBlank()) append(" | سبب الإنهاء: " + reason)
+                        packetsToServer?.let { append(" | حزم إلى الخادم: " + it) }
+                        packetsToClient?.let { append(" | حزم إلى العميل: " + it) }
+                        bytesToServer?.let { append(" | بايتات إلى الخادم: " + it) }
+                        bytesToClient?.let { append(" | بايتات إلى العميل: " + it) }
+                    }
                 }
                 if (protocol.isNotBlank()) append(" | البروتوكول: " + protocol)
                 if (appProtocol.isNotBlank()) append(" | بروتوكول التطبيق: " + appProtocol)
@@ -218,6 +234,11 @@ internal object IncidentTimelineAnalyzer {
     private fun validPort(value: Any?): Int? {
         val port = value?.toString()?.toIntOrNull() ?: return null
         return port.takeIf { it in 1..65535 }
+    }
+
+    private fun validCounter(value: Any?): Long? {
+        val count = value?.toString()?.toLongOrNull() ?: return null
+        return count.takeIf { it >= 0L }
     }
 
     private fun parseSysmonTimestamp(value: String): Long? {
