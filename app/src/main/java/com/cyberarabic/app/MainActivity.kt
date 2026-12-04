@@ -932,6 +932,7 @@ private object ChatStore {
 
 private object CyberAssistant {
     suspend fun answer(conversation: List<ChatLine>, endpoint: String, modelName: String, context: Context): String = withContext(Dispatchers.IO) {
+        var activeConnection: HttpURLConnection? = null
         try {
             val url = URL(endpoint.trim())
             if (!AssistantVisionPayload.permitsEndpoint(url.protocol, url.host, url.userInfo, url.query, url.ref)) {
@@ -956,6 +957,7 @@ private object CyberAssistant {
                 instanceFollowRedirects = false
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
+            activeConnection = connection
             val systemPrompt = """
                 أنت معلّم أمن سيبراني عربي دقيق. أجب بالعربية الواضحة خطوة بخطوة.
                 اشرح الأوامر ومعاملاتها ومخرجاتها والأخطاء. لا تدّع تنفيذ أو فحص شيء.
@@ -1012,6 +1014,8 @@ private object CyberAssistant {
         } catch (e: Exception) {
             "تعذر تجهيز الطلب أو الاتصال بالخادم.\nالسبب: " + (e.message ?: e.javaClass.simpleName) +
                 "\nتحقق من الملف المرفق، وتشغيل خادم النموذج، ودعم النموذج لصيغة الطلب."
+        } finally {
+            activeConnection?.disconnect()
         }
     }
 
