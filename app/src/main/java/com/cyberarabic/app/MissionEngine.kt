@@ -88,7 +88,7 @@ internal class MissionEngine private constructor(
     private fun listFiles(arguments: List<String>): String {
         val includeHidden = arguments.contains("-a") || arguments.contains("-la") || arguments.contains("-al")
         val path = arguments.lastOrNull { !it.startsWith("-") } ?: "/home/analyst"
-        val normalized = normalizePath(path)
+        val normalized = resolvePath(path)
         val entries = files.keys.filter { it.substringBeforeLast('/', "") == normalized }
             .map { it.substringAfterLast('/') }
             .filter { includeHidden || !it.startsWith(".") }
@@ -115,7 +115,7 @@ internal class MissionEngine private constructor(
         val recursive = arguments.contains("-R") || arguments.contains("-r")
         val values = arguments.filterNot { it.startsWith("-") }
         if (values.size < 2) return "الاستخدام: grep [-R] <نص> <ملف|مجلد>"
-        val needle = values[0].trim('"', ''')
+        val needle = values[0].trim('"', '\'')
         val target = resolvePath(values[1])
         val matches = files.filter { (path, _) ->
             if (recursive) path == target || path.startsWith(target.trimEnd('/') + "/") else path == target
@@ -224,7 +224,11 @@ internal class MissionEngine private constructor(
     private fun normalizePath(path: String): String {
         val parts = mutableListOf<String>()
         path.split('/').forEach {
-            when (it) { "", "." -> Unit; ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex); else -> parts += it }
+            when (it) {
+                "", "." -> Unit
+                ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex)
+                else -> parts += it
+            }
         }
         return "/" + parts.joinToString("/")
     }
