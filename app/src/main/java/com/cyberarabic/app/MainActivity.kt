@@ -817,6 +817,8 @@ fun CommandLabScreen(command: String, onCommand: (String) -> Unit, modifier: Mod
                         prefs.edit()
                             .putString("termux_last_command", spec.displayCommand)
                             .putLong("termux_command_requested_at", System.currentTimeMillis())
+                            .remove("termux_last_result")
+                            .putLong("termux_last_result_at", 0L)
                             .apply()
                         TermuxCommandLauncher.launch(context, spec)
                         executionStatus = "أُرسل الطلب إلى خدمة Termux. انتظر النتيجة ثم اضغط تحديث النتيجة."
