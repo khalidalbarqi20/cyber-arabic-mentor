@@ -147,7 +147,7 @@ class TermuxResultService : IntentService("CyberArabicTermuxResultService") {
         val executionId = intent.getIntExtra(EXTRA_EXECUTION_ID, -1)
         val displayText = buildString {
             append(result.toDisplayText())
-            if (executionId >= 0) append("\\nمعرّف التنفيذ: ").append(executionId)
+            if (executionId >= 0) append("\nمعرّف التنفيذ: ").append(executionId)
         }
         getSharedPreferences("cyber_arabic_settings", Context.MODE_PRIVATE).edit()
             .putString("termux_last_result", displayText)
