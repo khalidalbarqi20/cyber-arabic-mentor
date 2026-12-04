@@ -35,6 +35,8 @@ internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier:
     }
     var command by remember { mutableStateOf("") }
     var showHint by remember { mutableStateOf(false) }
+    var revision by remember { mutableIntStateOf(0) }
+    revision // Recompose phase and mission progress after each simulated command.
     val lines = remember { mutableStateListOf<TerminalLine>() }
     val clipboard = LocalClipboardManager.current
     val phase = engine.currentPhase
@@ -61,6 +63,7 @@ internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier:
         command = ""
         showHint = false
         prefs.edit().putString("mission_linux_files_state", engine.saveState()).apply()
+        revision++
     }
 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -74,6 +77,7 @@ internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier:
                 prefs.edit().remove("mission_linux_files_state").apply()
                 engine = MissionEngine.load(context)
                 lines.clear()
+                revision++
             }) { Icon(Icons.Default.Refresh, contentDescription = "إعادة المهمة") }
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
