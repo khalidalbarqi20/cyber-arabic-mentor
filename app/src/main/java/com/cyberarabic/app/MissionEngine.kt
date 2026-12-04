@@ -179,6 +179,42 @@ internal class MissionEngine private constructor(
         return output
     }
 
+    private fun isVirtualPortOpen(ip: String, port: Int): Boolean {
+        val nodes = definition.optJSONObject("world")?.optJSONObject("network")?.optJSONArray("nodes") ?: return false
+        for (i in 0 until nodes.length()) {
+            val node = nodes.optJSONObject(i) ?: continue
+            if (node.optString("ip") != ip) continue
+            val ports = node.optJSONArray("ports") ?: return false
+            for (j in 0 until ports.length()) {
+                val item = ports.optJSONObject(j) ?: continue
+                if (item.optInt("port") == port && item.optString("state", "open") == "open") return true
+            }
+        }
+        return false
+    }
+
+    private fun applyNetworkUpdates(updates: JSONArray?) {
+        if (updates == null) return
+        val nodes = definition.optJSONObject("world")?.optJSONObject("network")?.optJSONArray("nodes") ?: return
+        for (i in 0 until updates.length()) {
+            val update = updates.optJSONObject(i) ?: continue
+            val ip = update.optString("ip")
+            val removePort = update.optInt("removePort", -1)
+            if (removePort !in 1..65535) continue
+            for (j in 0 until nodes.length()) {
+                val node = nodes.optJSONObject(j) ?: continue
+                if (node.optString("ip") != ip) continue
+                val oldPorts = node.optJSONArray("ports") ?: JSONArray()
+                val newPorts = JSONArray()
+                for (k in 0 until oldPorts.length()) {
+                    val item = oldPorts.optJSONObject(k) ?: continue
+                    if (item.optInt("port") != removePort) newPorts.put(item)
+                }
+                node.put("ports", newPorts)
+            }
+        }
+    }
+
     private fun applyNetworkTriggers(target: String) {
         val triggers = definition.optJSONArray("networkTriggers") ?: return
         for (i in 0 until triggers.length()) {
@@ -217,8 +253,17 @@ internal class MissionEngine private constructor(
                 return action.optString("failedMessage", "فشل التحقق. راجع الإصلاح.")
             }
         }
+        val verifyNetwork = action.optJSONObject("verifyNetwork")
+        if (verifyNetwork != null) {
+            val ip = verifyNetwork.optString("ip")
+            val port = verifyNetwork.optInt("portMustBeClosed", -1)
+            if (port in 1..65535 && isVirtualPortOpen(ip, port)) {
+                return action.optString("failedMessage", "فشل التحقق من حالة المنفذ.")
+            }
+        }
         val updates = action.optJSONObject("fileUpdates")
         if (updates != null) updates.keys().forEach { path -> files[path] = updates.getString(path) }
+        applyNetworkUpdates(action.optJSONArray("networkUpdates"))
         addArrayValues(action.optJSONArray("setFlags"), flags)
         addArrayValues(action.optJSONArray("evidence"), evidence)
         action.optString("nextPhase").takeIf { it.isNotBlank() }?.let {
