@@ -280,7 +280,7 @@ internal object LearningSourcesFullBackup {
             val keys = linkJson.keys()
             while (keys.hasNext()) {
                 val target = keys.next()
-                require(target.isNotBlank() && target.length <= 256) { "هدف ارتباط غير صالح" }
+                require(LearningSourceLinkRules.isValidTargetKey(target)) { "هدف ارتباط غير صالح" }
                 val ids = linkJson.optJSONArray(target) ?: error("قائمة ارتباطات غير صالحة")
                 linkCount += ids.length()
                 require(linkCount <= MAX_LINKS) { "عدد ارتباطات المصادر يتجاوز الحد المسموح" }

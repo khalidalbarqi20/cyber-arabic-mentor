@@ -17,14 +17,16 @@ class LearningSourceSharingTest {
         assertEquals(LearningSourceType.TEXT, source?.type)
         assertEquals("مشاركة واردة", source?.title)
         assertEquals("ملاحظة من تطبيق آخر", source?.content)
-        val oversized = LearningSourceSharing.fromSharedText("x".repeat(25000), null)
-        assertEquals(20000, oversized?.content?.length)
+        assertNull(LearningSourceSharing.fromSharedText("x".repeat(20001), null))
+        assertNull(LearningSourceSharing.fromSharedText("https://" + "x".repeat(2100), null))
+        assertEquals(20000, LearningSourceSharing.fromSharedText("x".repeat(20000), null)?.content?.length)
     }
 
     @Test fun ignoresBlankTextAndClassifiesOnlyImagesAndVideos() {
         assertNull(LearningSourceSharing.fromSharedText("   ", "فارغ"))
         assertEquals(LearningSourceType.IMAGE, LearningSourceSharing.mediaTypeForMime("image/jpeg"))
         assertEquals(LearningSourceType.VIDEO, LearningSourceSharing.mediaTypeForMime("video/mp4"))
+        assertEquals(LearningSourceType.IMAGE, LearningSourceSharing.mediaTypeForMime("IMAGE/JPEG"))
         assertNull(LearningSourceSharing.mediaTypeForMime("application/pdf"))
     }
 }
