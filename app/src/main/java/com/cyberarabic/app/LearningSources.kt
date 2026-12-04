@@ -378,18 +378,18 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
                     FilterChip(selected = selectedType == LearningSourceType.IMAGE, onClick = { selectedType = LearningSourceType.IMAGE }, label = { Text("صورة") })
                     FilterChip(selected = selectedType == LearningSourceType.VIDEO, onClick = { selectedType = LearningSourceType.VIDEO }, label = { Text("فيديو") })
                 }
-                OutlinedTextField(value = title, onValueChange = { title = it.take(140) }, label = { Text("عنوان المصدر") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = title, onValueChange = { title = it.take(121) }, label = { Text("عنوان المصدر") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = category, onValueChange = { category = it.take(60) }, label = { Text("تصنيف اختياري: شبكات، ويب، تشفير...") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 when (selectedType) {
                     LearningSourceType.TEXT -> {
-                        OutlinedTextField(value = content, onValueChange = { content = it.take(20000) }, label = { Text("النص أو الملاحظات") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 7)
+                        OutlinedTextField(value = content, onValueChange = { content = it.take(20001) }, label = { Text("النص أو الملاحظات") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 7)
                         Button(onClick = {
                             val error = LearningSourceRules.validate(selectedType, title, content)
                             if (error != null) message = error else addSource(LearningSource(UUID.randomUUID().toString(), selectedType, title.trim(), content.trim(), category.trim().take(60)))
                         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Save, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("حفظ النص") }
                     }
                     LearningSourceType.LINK -> {
-                        OutlinedTextField(value = content, onValueChange = { content = it.take(2048) }, label = { Text("الرابط يبدأ بـ https://") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        OutlinedTextField(value = content, onValueChange = { content = it.take(2049) }, label = { Text("الرابط يبدأ بـ https://") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         Button(onClick = {
                             val error = LearningSourceRules.validate(selectedType, title, content)
                             if (error != null) message = error else addSource(LearningSource(UUID.randomUUID().toString(), selectedType, title.trim(), content.trim(), category.trim().take(60)))
