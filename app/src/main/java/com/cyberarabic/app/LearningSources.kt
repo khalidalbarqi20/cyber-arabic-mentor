@@ -509,7 +509,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
             title = { Text("تعديل المصدر") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = editTitle, onValueChange = { editTitle = it.take(140) }, label = { Text("العنوان") }, singleLine = true)
+                    OutlinedTextField(value = editTitle, onValueChange = { editTitle = it.take(120) }, label = { Text("العنوان") }, singleLine = true)
                     OutlinedTextField(value = editCategory, onValueChange = { editCategory = it.take(60) }, label = { Text("التصنيف") }, singleLine = true)
                     if (current.type == LearningSourceType.TEXT || current.type == LearningSourceType.LINK) {
                         OutlinedTextField(value = editContent, onValueChange = { editContent = it.take(if (current.type == LearningSourceType.TEXT) 20000 else 2048) }, label = { Text(if (current.type == LearningSourceType.TEXT) "النص" else "الرابط") }, minLines = 2)
@@ -519,10 +519,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val validation = when (current.type) {
-                        LearningSourceType.TEXT, LearningSourceType.LINK -> LearningSourceRules.validate(current.type, editTitle, editContent)
-                        else -> if (editTitle.isBlank()) "اكتب عنواناً للمصدر" else null
-                    }
+                    val validation = LearningSourceRules.validate(current.type, editTitle, editContent, current.uri)
                     if (validation != null) {
                         editError = validation
                     } else {
