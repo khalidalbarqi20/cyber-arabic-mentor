@@ -16,7 +16,8 @@ internal object IncidentReportFormatter {
         redactSensitive: Boolean = false
     ): String {
         val safeAnalysis = if (redactSensitive) SensitiveDataRedactor.redact(analysis).text else analysis
-        val rawRedaction = if (includeRawInput && redactSensitive) SensitiveDataRedactor.redact(rawInput) else null
+        val boundedRawInput = rawInput.take(MAX_RAW_INPUT_CHARS)
+        val rawRedaction = if (includeRawInput && redactSensitive) SensitiveDataRedactor.redact(boundedRawInput) else null
         val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }
@@ -33,9 +34,9 @@ internal object IncidentReportFormatter {
             appendLine("## النص الأصلي")
             appendLine()
             if (includeRawInput) {
-                val sourceInput = rawRedaction?.text ?: rawInput
-                val truncated = sourceInput.length > MAX_RAW_INPUT_CHARS
-                val safeInput = sourceInput.take(MAX_RAW_INPUT_CHARS)
+                val sourceInput = rawRedaction?.text ?: boundedRawInput
+                val truncated = rawInput.length > MAX_RAW_INPUT_CHARS
+                val safeInput = sourceInput
                 val tick = 96.toChar().toString()
                 val fenceLength = maxOf(3, (Regex(tick + "+").findAll(safeInput).maxOfOrNull { it.value.length } ?: 0) + 1)
                 val fence = tick.repeat(fenceLength)
