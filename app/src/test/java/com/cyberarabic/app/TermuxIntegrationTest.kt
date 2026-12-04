@@ -55,6 +55,21 @@ class TermuxIntegrationTest {
         assertTrue(result.toDisplayText().contains("service failed"))
     }
 
+    @Test fun resultParserMarksTruncatedStdoutStderrAndServiceMessages() {
+        val result = TermuxResultParser.parseFields(
+            stdout = "o".repeat(6001),
+            stderr = "e".repeat(3001),
+            exitCode = 0,
+            errorCode = 2,
+            errorMessage = "m".repeat(1501)
+        )
+        val display = result.toDisplayText()
+        assertTrue(display.contains("اقتطاع المخرجات بعد 6000 حرف"))
+        assertTrue(display.contains("اقتطاع رسائل الخطأ بعد 3000 حرف"))
+        assertTrue(display.contains("اقتطاع تفاصيل الخدمة بعد 1500 حرف"))
+        assertTrue(display.length < 11000)
+    }
+
     @Test fun resultParserFormatsSuccessfulOutput() {
         val result = TermuxResultParser.parseFields("hello", "", 0, -1, "")
         assertTrue(result.toDisplayText().contains("hello"))
