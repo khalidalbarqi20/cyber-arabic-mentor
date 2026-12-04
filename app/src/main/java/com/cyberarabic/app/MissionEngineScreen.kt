@@ -50,11 +50,19 @@ internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier:
         MissionPhase.COMPLETE to "مكتملة"
     )
     val suggestions = when (phase) {
-        MissionPhase.DISCOVER -> listOf("pwd", "ls -la", "ls -la project")
-        MissionPhase.ANALYZE -> listOf("cat README.txt", "grep -R DEMO_API_KEY project", "cat project/.env.bak")
-        MissionPhase.EXPLOIT -> listOf("lab simulate-leak")
-        MissionPhase.REMEDIATE -> listOf("lab rotate-demo-key")
-        MissionPhase.VERIFY -> listOf("lab verify")
+        MissionPhase.DISCOVER -> when (selectedMissionId) {
+            "network-recon-001" -> listOf("ip", "nmap -sV 10.10.10.10")
+            "auth-log-analysis-001" -> listOf("ls -la /var/log")
+            else -> listOf("pwd", "ls -la", "ls -la project")
+        }
+        MissionPhase.ANALYZE -> when (selectedMissionId) {
+            "network-recon-001" -> listOf("nmap -sV 10.10.10.10", "cat README.txt")
+            "auth-log-analysis-001" -> listOf("grep -n \"Failed password\" /var/log/auth.log", "cat /var/log/auth.log")
+            else -> listOf("cat README.txt", "grep -R DEMO_API_KEY project", "cat project/.env.bak")
+        }
+        MissionPhase.EXPLOIT -> listOf(if (selectedMissionId == "auth-log-analysis-001") "lab simulate-bruteforce" else if (selectedMissionId == "network-recon-001") "lab simulate-risk" else "lab simulate-leak")
+        MissionPhase.REMEDIATE -> listOf(if (selectedMissionId == "auth-log-analysis-001") "lab contain-source" else if (selectedMissionId == "network-recon-001") "lab harden-service" else "lab rotate-demo-key")
+        MissionPhase.VERIFY -> if (selectedMissionId == "network-recon-001") listOf("nmap -sV 10.10.10.10", "lab verify") else listOf("lab verify")
         MissionPhase.REPORT -> listOf("lab report")
         MissionPhase.COMPLETE -> listOf("help", "ls -la")
     }
@@ -94,6 +102,14 @@ internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier:
                             engine = prefs.getString(missionStateKey("network-recon-001"), null)?.let {
                                 runCatching { MissionEngine.restoreFromAssets(context, it, "network-recon-001") }.getOrNull()
                             } ?: MissionEngine.load(context, "network-recon-001")
+                            lines.clear(); command = ""; revision++
+                        })
+                        DropdownMenuItem(text = { Text("003 • تحليل سجلات الدخول (SOC)") }, onClick = {
+                            showMissionMenu = false
+                            selectedMissionId = "auth-log-analysis-001"
+                            engine = prefs.getString(missionStateKey("auth-log-analysis-001"), null)?.let {
+                                runCatching { MissionEngine.restoreFromAssets(context, it, "auth-log-analysis-001") }.getOrNull()
+                            } ?: MissionEngine.load(context, "auth-log-analysis-001")
                             lines.clear(); command = ""; revision++
                         })
                     }
