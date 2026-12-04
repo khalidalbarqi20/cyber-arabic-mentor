@@ -37,9 +37,9 @@ class MissionEngineTest {
         assertEquals(MissionPhase.EXPLOIT, e.currentPhase)
         assertTrue(e.execute("lab simulate-leak").output.contains("simulated"))
         assertEquals(MissionPhase.REMEDIATE, e.currentPhase)
-        assertTrue(e.execute("lab rotate-demo-key").output.contains("تم الإصلاح"))
+        assertTrue(e.execute("lab rotate-demo-key").output.contains("fixed"))
         assertEquals(MissionPhase.VERIFY, e.currentPhase)
-        assertTrue(e.execute("lab verify").output.contains("نجح التحقق"))
+        assertTrue(e.execute("lab verify").output.contains("verified"))
         assertEquals(MissionPhase.REPORT, e.currentPhase)
         assertTrue(e.execute("lab report").completed)
         assertEquals(MissionPhase.COMPLETE, e.currentPhase)
@@ -62,7 +62,7 @@ class MissionEngineTest {
         val saved = e.saveState()
         val restored = MissionEngine.restore(saved, fixture)
         assertEquals(MissionPhase.VERIFY, restored.currentPhase)
-        assertTrue(restored.execute("cat project/.env.bak").output.contains("أزيل"))
+        assertTrue(restored.execute("cat project/.env.bak").output.contains("clean"))
         assertTrue(restored.execute("lab verify").output.contains("نجح التحقق"))
     }
 }
