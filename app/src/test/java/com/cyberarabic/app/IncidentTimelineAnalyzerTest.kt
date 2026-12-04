@@ -74,6 +74,17 @@ class IncidentTimelineAnalyzerTest {
         assertEquals(IncidentTimelineAnalyzer.MAX_DISPLAYED_EVENTS, Regex("Event ID 1").findAll(result).count())
     }
 
+
+    @Test fun parserCapsEventsPerSourceBeforeSortingAndDisplay() {
+        val ordinary = """<Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>1</EventID></System><EventData><Data Name="UtcTime">2026-12-04 10:00:00.000</Data></EventData></Event>"""
+        val beyondCap = """<Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>25</EventID></System><EventData><Data Name="UtcTime">2026-12-04 11:00:00.000</Data></EventData></Event>"""
+        val raw = (1..IncidentTimelineAnalyzer.MAX_EVENTS_PER_SOURCE).joinToString("\\n") { ordinary } + "\\n" + beyondCap
+
+        val result = IncidentTimelineAnalyzer.analyze(raw) ?: error("Expected capped timeline")
+        assertTrue(result.contains("الأحداث المعروضة: 100"))
+        assertFalse(result.contains("Event ID 25"))
+    }
+
     @Test fun singleTimestampedEventFallsBackToItsSpecificAnalyzer() {
         val output = """
             <Event><System><Provider Name="Microsoft-Windows-Security-Auditing"/><TimeCreated SystemTime="2026-12-04T10:00:00.000Z"/><EventID>4625</EventID></System></Event>
