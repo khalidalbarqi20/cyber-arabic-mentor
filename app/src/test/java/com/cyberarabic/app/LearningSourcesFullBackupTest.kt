@@ -24,6 +24,12 @@ class LearningSourcesFullBackupTest {
         assertFalse(LearningSourcesFullBackupRules.registerUniqueArchiveEntry("media/a.jpg", seen))
     }
 
+    @Test fun allowsOneManifestAndOneMediaEntryPerSource() {
+        assertEquals(4001, LearningSourcesFullBackupRules.maxArchiveEntries(2000))
+        assertTrue(4001 <= LearningSourcesFullBackupRules.maxArchiveEntries(2000))
+        assertFalse(4002 <= LearningSourcesFullBackupRules.maxArchiveEntries(2000))
+    }
+
     @Test fun enforcesPerFileAndAggregateMediaLimits() {
         val maxVideo = 250L * 1024 * 1024
         val maxTotal = 500L * 1024 * 1024
