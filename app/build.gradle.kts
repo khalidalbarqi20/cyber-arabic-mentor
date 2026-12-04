@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "com.cyberarabic.app"
-        minSdk = 24
+        minSdk = 23
         targetSdk = 35
         versionCode = 68
         versionName = "0.68.0"
