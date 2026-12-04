@@ -53,7 +53,7 @@ internal object LearningSourcesBackup {
         require(raw.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_BYTES) { "حجم النسخة الاحتياطية يتجاوز 5 ميجابايت" }
         val root = JSONObject(raw)
         require(root.optInt("formatVersion", -1) == FORMAT_VERSION) { "إصدار النسخة الاحتياطية غير مدعوم" }
-        val array = root.optJSONArray("sources") ?: error("قائمة المصادر غير موجودة")
+        val array = root.optJSONArray("sources") ?: throw IllegalArgumentException("قائمة المصادر غير موجودة")
         require(array.length() <= MAX_ITEMS) { "عدد المصادر يتجاوز الحد المسموح" }
         val imported = mutableListOf<LearningSource>()
         var skipped = root.optInt("skippedAttachmentCount", 0)
@@ -63,9 +63,9 @@ internal object LearningSourcesBackup {
         }
         val seenIds = mutableSetOf<String>()
         for (index in 0 until array.length()) {
-            val item = array.optJSONObject(index) ?: error("سجل مصدر غير صالح عند العنصر ${index + 1}")
+            val item = array.optJSONObject(index) ?: throw IllegalArgumentException("سجل مصدر غير صالح عند العنصر ${index + 1}")
             val type = runCatching { LearningSourceType.valueOf(item.optString("type")) }.getOrNull()
-                ?: error("نوع مصدر غير معروف عند العنصر ${index + 1}")
+                ?: throw IllegalArgumentException("نوع مصدر غير معروف عند العنصر ${index + 1}")
             if (type == LearningSourceType.IMAGE || type == LearningSourceType.VIDEO) {
                 skipped++
                 continue
