@@ -84,8 +84,11 @@ internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier:
                 Text("مختبر المهام", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Box {
                     TextButton(onClick = { showMissionMenu = true }, contentPadding = PaddingValues(0.dp)) {
-                        Text(if (selectedMissionId == "network-recon-001") "مهمة الشبكات 002 ▾" else "مهمة الملفات 001 ▾",
-                            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                        Text(when (selectedMissionId) {
+                                "network-recon-001" -> "مهمة الشبكات 002 ▾"
+                                "auth-log-analysis-001" -> "مهمة SOC 003 ▾"
+                                else -> "مهمة الملفات 001 ▾"
+                            }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                     }
                     DropdownMenu(expanded = showMissionMenu, onDismissRequest = { showMissionMenu = false }) {
                         DropdownMenuItem(text = { Text("001 • الملف الاحتياطي المكشوف") }, onClick = {
