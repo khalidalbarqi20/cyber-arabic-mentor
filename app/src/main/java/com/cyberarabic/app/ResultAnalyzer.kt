@@ -12,6 +12,9 @@ private data class NmapPortRow(val port: String, val protocol: String, val state
 
 internal object ResultAnalyzer {
     fun analyze(raw: String): String {
+        if (raw.length > IncidentTimelineAnalyzer.MAX_INPUT_CHARS) {
+            return "المخرجات تتجاوز حد التحليل البالغ 1,000,000 حرف. قسّم السجل إلى أجزاء أصغر ثم حلّل كل جزء على حدة."
+        }
         val text = raw.trim()
         if (text.isEmpty()) return "الصق مخرجات الطرفية أو رسالة الخطأ هنا."
         val findings = mutableListOf<DiagnosticFinding>()
