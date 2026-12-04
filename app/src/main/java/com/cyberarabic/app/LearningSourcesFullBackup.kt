@@ -46,7 +46,19 @@ internal object LearningSourcesFullBackup {
     ) {
         val coroutineContext = currentCoroutineContext()
         require(sources.size <= MAX_SOURCES) { "عدد المصادر يتجاوز 2000" }
+        val sourceIds = sources.map { it.id }
+        require(sourceIds.all { it.isNotBlank() && it.length <= 100 } && sourceIds.toSet().size == sourceIds.size) {
+            "معرّفات المصادر مفقودة أو مكررة أو أطول من المسموح"
+        }
         require(links.values.sumOf { it.size } <= MAX_LINKS) { "عدد ارتباطات المصادر يتجاوز الحد المسموح" }
+        require(links.all { (target, ids) -> target.isNotBlank() && target.length <= 256 && ids.all { it in sourceIds } }) {
+            "توجد ارتباطات تشير إلى مصدر غير موجود أو هدف غير صالح"
+        }
+        require(sources.all { source ->
+            source.title.length <= 120 && source.category.length <= 60 &&
+                (source.type != LearningSourceType.TEXT || source.content.length <= 20000) &&
+                (source.type != LearningSourceType.LINK || source.content.length <= 2048)
+        }) { "بيانات أحد المصادر تتجاوز الحدود المسموحة؛ لم تُنشأ نسخة ناقصة" }
         val manifestSources = JSONArray()
         val zip = ZipOutputStream(output.buffered())
         var totalMediaBytes = 0L
@@ -129,6 +141,7 @@ internal object LearningSourcesFullBackup {
             check(mkdirs()) { "تعذر إنشاء مساحة مؤقتة للاستيراد" }
         }
         val stagedMedia = linkedMapOf<String, File>()
+        val seenArchiveEntries = mutableSetOf<String>()
         var manifestBytes: ByteArray? = null
         var totalMediaBytes = 0L
         val copiedUris = mutableListOf<String>()
@@ -140,6 +153,7 @@ internal object LearningSourcesFullBackup {
                     val entry = zip.nextEntry ?: break
                     entries++
                     require(entries <= MAX_SOURCES + 1) { "ملف النسخة يحتوي عناصر أكثر من المسموح" }
+                    require(LearningSourcesFullBackupRules.registerUniqueArchiveEntry(entry.name, seenArchiveEntries)) { "ملف النسخة يحتوي عنصراً مكرراً" }
                     require(!entry.isDirectory) { "المجلدات غير مسموحة داخل النسخة" }
                     when {
                         entry.name == "manifest.json" -> {
@@ -168,8 +182,9 @@ internal object LearningSourcesFullBackup {
                                     if (count < 0) break
                                     itemBytes += count
                                     totalMediaBytes += count
-                                    require(itemBytes <= MAX_VIDEO_BYTES) { "أحد ملفات الوسائط يتجاوز 250 ميجابايت" }
-                                    require(totalMediaBytes <= MAX_TOTAL_MEDIA_BYTES) { "إجمالي ملفات الوسائط يتجاوز 500 ميجابايت" }
+                                    require(LearningSourcesFullBackupRules.isWithinMediaLimits(itemBytes, totalMediaBytes)) {
+                                        "تجاوزت ملفات الوسائط حد الملف 250 ميجابايت أو الحد الإجمالي 500 ميجابايت"
+                                    }
                                     digest.update(buffer, 0, count)
                                     output.write(buffer, 0, count)
                                 }
@@ -200,11 +215,17 @@ internal object LearningSourcesFullBackup {
                 require(id.isNotBlank() && id.length <= 100 && seenIds.add(id)) { "معرّف مصدر مفقود أو مكرر" }
                 val type = runCatching { LearningSourceType.valueOf(row.optString("type")) }.getOrNull()
                     ?: error("نوع مصدر غير معروف")
-                val title = row.optString("title").take(120).trim()
-                val content = row.optString("content").take(if (type == LearningSourceType.TEXT) 20000 else 2048).trim()
-                val category = row.optString("category").take(60).trim()
-                require(title.isNotBlank()) { "يوجد مصدر بلا عنوان" }
-                val mime = row.optString("mimeType").take(120)
+                val rawTitle = row.optString("title")
+                val rawContent = row.optString("content")
+                val rawCategory = row.optString("category")
+                val rawMime = row.optString("mimeType")
+                require(LearningSourcesFullBackupRules.hasValidTextFields(type, rawTitle, rawContent, rawCategory, rawMime)) {
+                    "بيانات المصدر تتجاوز الحدود أو تحتوي حقولاً غير صالحة"
+                }
+                val title = rawTitle.trim()
+                val content = rawContent.trim()
+                val category = rawCategory.trim()
+                val mime = rawMime
                 val mediaEntry = row.optString("mediaEntry").takeIf { it.isNotBlank() }
                 when (type) {
                     LearningSourceType.TEXT, LearningSourceType.LINK ->
@@ -217,7 +238,7 @@ internal object LearningSourcesFullBackup {
                         require(staged.length() in 1..maxItem) { "حجم المرفق غير صالح للمصدر «$title»" }
                         val expectedHash = row.optString("mediaSha256")
                         require(expectedHash.matches(Regex("[a-fA-F0-9]{64}"))) { "بصمة المرفق غير صالحة" }
-                        require(staged.sha256().equals(expectedHash, ignoreCase = true)) { "فشل التحقق من سلامة المرفق «$title»" }
+                        require(LearningSourcesFullBackupRules.digestMatches(expectedHash, staged.sha256())) { "فشل التحقق من سلامة المرفق «$title»" }
                         require(row.optLong("mediaBytes", -1L) == staged.length()) { "حجم المرفق لا يطابق بيانات النسخة" }
                         mediaEntryBySource[id] = mediaEntry
                     }
@@ -261,10 +282,12 @@ internal object LearningSourcesFullBackup {
                 linkCount += ids.length()
                 require(linkCount <= MAX_LINKS) { "عدد ارتباطات المصادر يتجاوز الحد المسموح" }
                 val destination = mergedLinks.getOrPut(target) { mutableListOf() }
-                for (index in 0 until ids.length()) {
+                val importedIds = (0 until ids.length()).map { index ->
                     val oldId = ids.optString(index)
-                    idMap[oldId]?.let { mapped -> if (mapped !in destination) destination.add(mapped) }
+                    require(oldId in idMap) { "ارتباط يشير إلى مصدر غير موجود داخل النسخة" }
+                    idMap.getValue(oldId)
                 }
+                importedIds.distinct().forEach { mapped -> if (mapped !in destination) destination.add(mapped) }
             }
 
             val mergedSources = existingSources + imported
@@ -279,11 +302,8 @@ internal object LearningSourcesFullBackup {
         }
     }
 
-    internal fun isSafeMediaEntryName(name: String): Boolean {
-        if (!name.matches(Regex(MEDIA_ENTRY_PATTERN))) return false
-        val leaf = name.substringAfter("media/")
-        return leaf != "." && leaf != ".."
-    }
+    internal fun isSafeMediaEntryName(name: String): Boolean =
+        LearningSourcesFullBackupRules.isSafeMediaEntryName(name)
 
     private fun File.sha256(): String {
         val digest = MessageDigest.getInstance("SHA-256")
