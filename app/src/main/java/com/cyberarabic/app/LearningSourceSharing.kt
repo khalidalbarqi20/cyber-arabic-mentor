@@ -11,18 +11,20 @@ internal object LearningSourceSharing {
         if (text.isBlank()) return null
         val isLink = LearningSourceRules.isValidWebLink(text)
         val type = if (isLink) LearningSourceType.LINK else LearningSourceType.TEXT
+        val maxLength = if (type == LearningSourceType.LINK) 2048 else 20000
+        if (text.length > maxLength) return null
         val title = rawSubject?.trim().orEmpty().ifBlank { if (isLink) "رابط وارد" else "مشاركة واردة" }.take(120)
         return LearningSource(
             id = java.util.UUID.randomUUID().toString(),
             type = type,
             title = title,
-            content = text.take(if (isLink) 2048 else 20000)
+            content = text
         )
     }
 
     fun mediaTypeForMime(mimeType: String): LearningSourceType? = when {
-        mimeType.startsWith("image/") -> LearningSourceType.IMAGE
-        mimeType.startsWith("video/") -> LearningSourceType.VIDEO
+        mimeType.lowercase().startsWith("image/") -> LearningSourceType.IMAGE
+        mimeType.lowercase().startsWith("video/") -> LearningSourceType.VIDEO
         else -> null
     }
 
