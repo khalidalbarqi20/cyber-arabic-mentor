@@ -151,6 +151,38 @@ class IncidentTimelineAnalyzerTest {
         assertFalse(result.contains("flow"))
     }
 
+    @Test fun suricataFlowEventsAddBoundedTrafficCountersAndState() {
+        val output = listOf(
+            """{"timestamp":"2026-12-04T10:04:00.000Z","event_type":"flow","src_ip":"192.0.2.10","src_port":51514,"dest_ip":"198.51.100.20","dest_port":443,"proto":"TCP","app_proto":"tls","flow_id":987654321,"flow":{"state":"established","reason":"timeout","pkts_toserver":12,"pkts_toclient":18,"bytes_toserver":2048,"bytes_toclient":8192}}""",
+            """{"timestamp":"2026-12-04T10:05:00.000Z","event_type":"alert","alert":{"signature":"Follow-up alert","severity":2}}"""
+        ).joinToString("\n")
+
+        val result = IncidentTimelineAnalyzer.analyze(output) ?: error("Expected Suricata flow timeline")
+        assertTrue(result.contains("تدفق شبكة"))
+        assertTrue(result.contains("الحالة: established"))
+        assertTrue(result.contains("سبب الإنهاء: timeout"))
+        assertTrue(result.contains("حزم إلى الخادم: 12"))
+        assertTrue(result.contains("حزم إلى العميل: 18"))
+        assertTrue(result.contains("بايتات إلى الخادم: 2048"))
+        assertTrue(result.contains("بايتات إلى العميل: 8192"))
+        assertTrue(result.contains("Flow ID: 987654321"))
+        assertTrue(result.contains("192.0.2.10:51514"))
+        assertTrue(result.contains("198.51.100.20:443"))
+    }
+
+    @Test fun suricataFlowCountersRejectNegativeAndOverflowValues() {
+        val output = listOf(
+            """{"timestamp":"2026-12-04T10:04:00.000Z","event_type":"flow","flow":{"pkts_toserver":-1,"pkts_toclient":999999999999999999999999,"bytes_toserver":"not-a-number","bytes_toclient":0}}""",
+            """{"timestamp":"2026-12-04T10:05:00.000Z","event_type":"tls","tls":{"sni":"valid.example","version":"TLS 1.3"}}"""
+        ).joinToString("\n")
+
+        val result = IncidentTimelineAnalyzer.analyze(output) ?: error("Expected bounded Suricata flow timeline")
+        assertTrue(result.contains("بايتات إلى العميل: 0"))
+        assertFalse(result.contains("حزم إلى الخادم: -1"))
+        assertFalse(result.contains("999999999999999999999999"))
+        assertFalse(result.contains("بايتات إلى الخادم:"))
+    }
+
     @Test fun singleTimestampedEventFallsBackToItsSpecificAnalyzer() {
         val output = """
             <Event><System><Provider Name="Microsoft-Windows-Security-Auditing"/><TimeCreated SystemTime="2026-12-04T10:00:00.000Z"/><EventID>4625</EventID></System></Event>
