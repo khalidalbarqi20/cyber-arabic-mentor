@@ -68,11 +68,11 @@ internal fun CyberRangeHomeScreen(context: Context, onNavigate: (Int) -> Unit, o
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("المهمة العملية التالية", color = RangeMint, fontWeight = FontWeight.Bold)
-                    Text("REAL TERMINAL", color = RangeMint, style = MaterialTheme.typography.labelSmall)
+                    Text("VIRTUAL LAB", color = RangeMint, style = MaterialTheme.typography.labelSmall)
                 }
-                Text("فحص بيئة Termux المحلية", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("نفّذ أوامر فعلية أساسية متوفرة عادةً في Termux، وافهم بيئة الجهاز قبل تثبيت أدوات المختبر.", color = Color(0xFFC6D9D9))
-                Text(completed.toString() + " / 6 خطوات مكتملة", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                Text("الملف الاحتياطي المكشوف", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("اكتشف ملفاً احتياطياً في مشروع وهمي، حلل الدليل، أثبت الأثر محاكاةً، ثم أصلح المشكلة وتحقق من الإصلاح. لا يحتاج Termux أو اتصالاً بالإنترنت.", color = Color(0xFFC6D9D9))
+                Text("6 مراحل • اكتشاف وتحليل وإصلاح وتحقق", color = Color.White, style = MaterialTheme.typography.labelMedium)
                 Button(onClick = onOpenMission, Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = RangeMint, contentColor = Color(0xFF06251C))) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
@@ -161,7 +161,7 @@ internal fun CyberRangeHomeScreen(context: Context, onNavigate: (Int) -> Unit, o
                 }
             }
         }
-        Text("التنفيذ الحقيقي يتم عبر Termux وبموافقة منفصلة لكل أمر. هذا المسار يستهدف جهازك المحلي فقط.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+        Text("المهام الافتراضية تعمل داخل عالم معزول. التنفيذ الحقيقي عبر Termux مسار اختياري منفصل.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
     }
 }
 
