@@ -522,6 +522,7 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
     val scope = rememberCoroutineScope()
     var analyzed by remember { mutableStateOf(false) }
     var includeRawInput by remember { mutableStateOf(false) }
+    var redactSensitive by remember { mutableStateOf(true) }
     var exportStatus by remember { mutableStateOf("") }
     val result = remember(input, analyzed) { if (analyzed) ResultAnalyzer.analyze(input) else "" }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
@@ -531,7 +532,12 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
             scope.launch {
                 val writeResult = withContext(Dispatchers.IO) {
                     runCatching {
-                        val report = IncidentReportFormatter.format(input, result, includeRawInput)
+                        val report = IncidentReportFormatter.format(
+                            input,
+                            result,
+                            includeRawInput,
+                            redactSensitive = redactSensitive
+                        )
                         context.contentResolver.openOutputStream(uri)?.use { stream ->
                             stream.write(report.toByteArray(Charsets.UTF_8))
                             stream.flush()
@@ -561,8 +567,16 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
                     Text("تصدير التقرير", fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = includeRawInput, onCheckedChange = { includeRawInput = it })
-                        Text("تضمين النص الأصلي (قد يحتوي عناوين IP وأسماء مستخدمين وبيانات حساسة)")
+                        Text("تضمين النص الأصلي")
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = redactSensitive, onCheckedChange = { redactSensitive = it })
+                        Text("إخفاء البيانات الحساسة آلياً قبل الحفظ")
+                    }
+                    Text(
+                        "الإخفاء محلي ويغطي أنماطاً شائعة مثل IPv4 والبريد وكلمات المرور ومفاتيح API وبيانات اعتماد HTTP وMAC. قد لا يكتشف كل الأسرار؛ راجع الملف يدوياً.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     Button(onClick = { exportLauncher.launch("CyberArabic-Incident-Report.md") }) {
                         Text("حفظ تقرير Markdown")
                     }
