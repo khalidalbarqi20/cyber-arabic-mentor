@@ -5,9 +5,17 @@ internal data class ShellCommandSegment(val raw: String, val tokens: List<String
 internal data class ShellParseResult(val segments: List<ShellCommandSegment>, val operators: List<String>, val warnings: List<String>)
 
 internal object ShellCommandParser {
+    const val MAX_INPUT_CHARS = 4096
     private val operators = listOf("&&", "||", "|&", ">>", ">|", ">&", "<&", "<<<", "<<", "<", ">", "|", ";", "&")
 
     fun parse(input: String): ShellParseResult {
+        if (input.length > MAX_INPUT_CHARS) {
+            return ShellParseResult(
+                emptyList(),
+                emptyList(),
+                listOf("الأمر تجاوز حد التحليل البالغ 4096 حرفاً؛ لم يتم تحليله أو تسليمه.")
+            )
+        }
         val segments = mutableListOf<ShellCommandSegment>()
         val foundOperators = mutableListOf<String>()
         val warnings = linkedSetOf<String>()
