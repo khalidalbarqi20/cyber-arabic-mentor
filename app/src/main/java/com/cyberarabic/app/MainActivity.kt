@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -347,6 +348,37 @@ fun AcademyScreen(context: Context, modifier: Modifier = Modifier) {
         submitted = false
     }
 
+    val integrityCheckLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) {
+            integrityStatus = "تم إلغاء اختيار التقرير."
+        } else {
+            scope.launch {
+                val checked = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val content = context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val output = ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val count = stream.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 2 * 1024 * 1024) { "حجم التقرير يتجاوز حد 2 ميجابايت." }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray().toString(Charsets.UTF_8)
+                        } ?: error("تعذر فتح التقرير.")
+                        IncidentReportIntegrity.verify(content)
+                    }
+                }
+                integrityStatus = when {
+                    checked.isFailure -> "تعذر التحقق: ${checked.exceptionOrNull()?.message ?: "خطأ غير معروف"}"
+                    checked.getOrDefault(false) -> "نجحت المطابقة: محتوى التقرير يطابق بصمة SHA-256 المرفقة."
+                    else -> "فشل التحقق: البصمة غير موجودة أو لا تطابق محتوى التقرير."
+                }
+            }
+        }
+    }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
         Text("الأكاديمية التفاعلية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("تدريب تدريجي في أحد عشر مجالاً وأربعة مستويات. حل السيناريو، اطلب تلميحاً عند الحاجة، ثم راجع تفسير الإجابة.")
@@ -526,6 +558,7 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
     var includeIntegrityFooter by remember { mutableStateOf(true) }
     var redactionPreview by remember { mutableStateOf<RedactionPreview?>(null) }
     var exportStatus by remember { mutableStateOf("") }
+    var integrityStatus by remember { mutableStateOf("") }
     val result = remember(input, analyzed) { if (analyzed) ResultAnalyzer.analyze(input) else "" }
     if (redactionPreview != null) {
         val preview = redactionPreview!!
@@ -632,6 +665,12 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
                     Button(onClick = { exportLauncher.launch("CyberArabic-Incident-Report.md") }) {
                         Text("حفظ تقرير Markdown")
                     }
+                    OutlinedButton(
+                        onClick = { integrityCheckLauncher.launch(arrayOf("text/markdown", "text/plain", "text/*")) }
+                    ) {
+                        Text("التحقق من تقرير محفوظ")
+                    }
+                    if (integrityStatus.isNotBlank()) Text(integrityStatus, style = MaterialTheme.typography.bodySmall)
                     if (exportStatus.isNotBlank()) Text(exportStatus, style = MaterialTheme.typography.bodySmall)
                 }
             }
