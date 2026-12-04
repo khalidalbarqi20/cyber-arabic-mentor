@@ -1068,7 +1068,7 @@ private object CyberAssistant {
             connection!!.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection!!.responseCode
             val stream = if (code in 200..299) connection!!.inputStream else connection!!.errorStream
-            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val response = stream?.use { AssistantRequestLimits.readBoundedUtf8(it) }.orEmpty()
             if (code !in 200..299) {
                 if (code == 400) {
                     "فشل اختبار الرؤية (HTTP 400): الخادم أو النموذج رفض صيغة الصورة. تحقق من دعم Vision وimage_url/Data URL. التفاصيل: " + response.take(700)
