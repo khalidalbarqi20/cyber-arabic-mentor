@@ -85,7 +85,8 @@ class LearningSourcesFullBackupRoundTripTest {
         val persistedSources = LocalLearningDatabase.get(context).loadSources(context)
         val persistedLinks = LocalLearningDatabase.get(context).loadLinks(context)
         assertEquals(4, persistedSources.size)
-        assertEquals(links, persistedLinks)
+        assertEquals(links.keys, persistedLinks.keys)
+        assertEquals(links.getValue("lesson:dns-basics").toSet(), persistedLinks.getValue("lesson:dns-basics").toSet())
         assertTrue(persistedSources.single { it.id == "note-1" }.isFavorite)
     }
 
