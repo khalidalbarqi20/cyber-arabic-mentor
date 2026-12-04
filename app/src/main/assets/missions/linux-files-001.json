@@ -5,7 +5,14 @@
   "domain": "Linux والملفات",
   "level": "مبتدئ",
   "description": "تحقيق داخل مشروع وهمي لاكتشاف اعتماد تجريبي في نسخة احتياطية، وإثبات أثره محاكاةً، ثم إصلاحه والتحقق من الإصلاح.",
-  "phases": ["DISCOVER", "ANALYZE", "EXPLOIT", "REMEDIATE", "VERIFY", "REPORT"],
+  "phases": [
+    "DISCOVER",
+    "ANALYZE",
+    "EXPLOIT",
+    "REMEDIATE",
+    "VERIFY",
+    "REPORT"
+  ],
   "hints": [
     {
       "discover": "ابدأ بـ ls -la ثم استعرض مجلد project. ابحث عن الملفات المخفية والنسخ الاحتياطية.",
@@ -30,17 +37,136 @@
     }
   },
   "objectives": [
-    {"id":"discover_project","phase":"DISCOVER","condition":"list_project"},
-    {"id":"find_dummy_key","phase":"ANALYZE","condition":"find_dummy_key"},
-    {"id":"simulate_exposure","phase":"EXPLOIT","condition":"simulate_exposure"},
-    {"id":"rotate_key","phase":"REMEDIATE","condition":"rotate_key"},
-    {"id":"verify_fix","phase":"VERIFY","condition":"verify_fix"},
-    {"id":"write_report","phase":"REPORT","condition":"write_report"}
+    {
+      "id": "discover_project",
+      "phase": "DISCOVER",
+      "condition": "list_project"
+    },
+    {
+      "id": "find_dummy_key",
+      "phase": "ANALYZE",
+      "condition": "find_dummy_key"
+    },
+    {
+      "id": "simulate_exposure",
+      "phase": "EXPLOIT",
+      "condition": "simulate_exposure"
+    },
+    {
+      "id": "rotate_key",
+      "phase": "REMEDIATE",
+      "condition": "rotate_key"
+    },
+    {
+      "id": "verify_fix",
+      "phase": "VERIFY",
+      "condition": "verify_fix"
+    },
+    {
+      "id": "write_report",
+      "phase": "REPORT",
+      "condition": "write_report"
+    }
   ],
   "safety": {
     "execution": "simulated_only",
     "network": false,
     "host_filesystem": false,
     "real_credentials": false
+  },
+  "triggers": [
+    {
+      "command": "ls",
+      "path": "/home/analyst",
+      "fromPhase": "DISCOVER",
+      "setFlag": "project_entered",
+      "evidence": "listed_project",
+      "nextPhase": "ANALYZE"
+    },
+    {
+      "command": "grep",
+      "path": "/home/analyst/project",
+      "contains": "DEMO_API_KEY",
+      "fromPhase": "ANALYZE",
+      "setFlag": "dummy_key_found",
+      "evidence": "found_dummy_key",
+      "nextPhase": "EXPLOIT"
+    },
+    {
+      "command": "cat",
+      "path": "/home/analyst/project/.env.bak",
+      "fromPhase": "EXPLOIT",
+      "setFlag": "backup_read",
+      "evidence": "read_backup"
+    }
+  ],
+  "actions": {
+    "simulate-leak": {
+      "requiresPhase": "EXPLOIT",
+      "requiresFlags": [
+        "dummy_key_found",
+        "backup_read"
+      ],
+      "setFlags": [
+        "exposure_simulated"
+      ],
+      "evidence": [
+        "simulated_exposure"
+      ],
+      "nextPhase": "REMEDIATE",
+      "blockedMessage": "لم تكتمل شروط المحاكاة. ابحث عن المفتاح التجريبي واقرأ ملف النسخة الاحتياطية أولاً.",
+      "output": "محاكاة ناجحة داخل العالم الوهمي فقط: تم إثبات وجود مفتاح DEMO غير حقيقي في نسخة احتياطية. لم يحدث اتصال شبكي ولم يُستخدم أي اعتماد حقيقي.\nالخطوة التالية: lab rotate-demo-key"
+    },
+    "rotate-demo-key": {
+      "requiresPhase": "REMEDIATE",
+      "requiresFlags": [
+        "exposure_simulated"
+      ],
+      "setFlags": [
+        "key_rotated"
+      ],
+      "evidence": [
+        "remediation:key_rotated"
+      ],
+      "nextPhase": "VERIFY",
+      "fileUpdates": {
+        "/home/analyst/project/.env": "APP_MODE=demo\nDEMO_API_KEY=ROTATED-DEMO-KEY-0000\n",
+        "/home/analyst/project/.env.bak": "APP_MODE=demo\n# المفتاح التجريبي أزيل بعد التدوير\n"
+      },
+      "blockedMessage": "نفّذ إثبات التعرض داخل المحاكاة أولاً.",
+      "output": "تم الإصلاح داخل المختبر: دُوّر المفتاح التجريبي وأزيلت قيمته من النسخة الاحتياطية. لم تتغير ملفات جهازك."
+    },
+    "verify": {
+      "requiresPhase": "VERIFY",
+      "requiresFlags": [
+        "key_rotated"
+      ],
+      "verify": {
+        "file": "/home/analyst/project/.env.bak",
+        "mustNotContain": "DEMO_API_KEY=",
+        "requiresFlag": "key_rotated"
+      },
+      "setFlags": [
+        "verified"
+      ],
+      "evidence": [
+        "verification:passed"
+      ],
+      "nextPhase": "REPORT",
+      "failedMessage": "فشل التحقق: ما زالت قيمة المفتاح التجريبي موجودة أو لم يسجل التدوير.",
+      "output": "نجح التحقق: لا توجد قيمة DEMO_API_KEY في النسخة الاحتياطية، وحالة تدوير المفتاح مسجلة."
+    },
+    "report": {
+      "requiresPhase": "REPORT",
+      "requiresFlags": [
+        "verified"
+      ],
+      "setFlags": [
+        "report_created"
+      ],
+      "nextPhase": "COMPLETE",
+      "blockedMessage": "أكمل التحقق من الإصلاح قبل التقرير.",
+      "output": "تقرير المهمة:\n- الاكتشاف: نسخة احتياطية احتوت مفتاحاً تجريبياً.\n- الأثر: احتمال كشف اعتماد لو كان حقيقياً.\n- الاستغلال: إثبات محاكاة فقط، دون اتصال أو استهداف.\n- الإصلاح: تدوير المفتاح وإزالة القيمة من النسخة الاحتياطية.\n- التحقق: ناجح.\nالحالة: اكتملت المهمة."
+    }
   }
 }
