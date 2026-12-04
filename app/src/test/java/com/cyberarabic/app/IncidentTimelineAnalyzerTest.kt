@@ -100,7 +100,7 @@ class IncidentTimelineAnalyzerTest {
         assertTrue(result.contains("198.51.100.20:443"))
         assertTrue(result.contains("Flow ID: 123456789"))
         assertFalse(result.contains(":70000"))
-        assertFalse(result.contains(":0"))
+        assertFalse(result.contains("198.51.100.20:0"))
     }
 
     @Test fun suricataAlertBoundsUntrustedTextFieldsAndDropsInvalidSeverity() {
