@@ -156,7 +156,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                             status = "الرسالة طويلة جداً؛ الحد الأقصى 12000 حرف. قسّم المحتوى إلى رسائل أصغر."
                         } else if ((q.isNotEmpty() || imagePath != null) && !busy) {
                             val prompt = q.ifBlank { "حلل الصورة المرفقة، واشرح ما يظهر فيها وما يمكن استنتاجه وحدود الاستنتاج." }
-                            val conversation = messages + ChatLine(true, prompt, imagePath)
+                            val conversation = AssistantHistoryLimits.retainRecent(messages + ChatLine(true, prompt, imagePath))
                             messages = conversation
                             ChatStore.save(context, conversation)
                             input = ""
@@ -164,7 +164,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                             busy = true
                             scope.launch {
                                 val result = CyberAssistant.answer(conversation, endpoint, modelName, context)
-                                val completedConversation = conversation + ChatLine(false, result)
+                                val completedConversation = AssistantHistoryLimits.retainRecent(conversation + ChatLine(false, result))
                                 messages = completedConversation
                                 ChatStore.save(context, completedConversation)
                                 status = if (result.startsWith("تعذر") || result.startsWith("الخادم رفض") || result.startsWith("تم إيقاف إرسال الصورة")) "تعذر الرد؛ راجع تفاصيل الرسالة" else "اكتمل الرد"
@@ -303,8 +303,11 @@ fun AssistantScreen(
 
 @Composable
 private fun AssistantImagePreview(path: String, modifier: Modifier = Modifier) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = path) {
-        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
+    var bitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
+    var loadFailed by remember(path) { mutableStateOf(false) }
+    LaunchedEffect(path) {
+        val decoded = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
+        if (decoded == null) loadFailed = true else bitmap = decoded
     }
     DisposableEffect(bitmap) {
         onDispose {
@@ -319,7 +322,10 @@ private fun AssistantImagePreview(path: String, modifier: Modifier = Modifier) {
             contentScale = ContentScale.Fit
         )
     } else {
-        Text("تعذر عرض الصورة أو أن الملف لم يعد متاحاً.", style = MaterialTheme.typography.labelSmall)
+        Text(
+            if (loadFailed) "تعذر عرض الصورة أو أن الملف لم يعد متاحاً." else "جارٍ تحميل معاينة الصورة...",
+            style = MaterialTheme.typography.labelSmall
+        )
     }
 }
 
@@ -885,8 +891,6 @@ private object CommandExplainer {
 
 private object ChatStore {
     private const val KEY_MESSAGES = "saved_chat_messages"
-    private const val MAX_SAVED_MESSAGES = 100
-
     fun load(context: Context): List<ChatLine> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_MESSAGES, null)
@@ -904,7 +908,7 @@ private object ChatStore {
                     if (text.isNotBlank()) add(ChatLine(item.optBoolean("fromUser"), text, imagePath))
                 }
             }
-            restored.ifEmpty {
+            AssistantHistoryLimits.retainRecent(restored).ifEmpty {
                 listOf(ChatLine(false, "أهلاً بك في سايبر عربي. اكتب سؤالك، أو الصق أمراً أو نتيجة أو رسالة خطأ لتحليلها."))
             }
         } catch (_: Exception) {
@@ -914,7 +918,7 @@ private object ChatStore {
 
     fun save(context: Context, messages: List<ChatLine>) {
         val array = JSONArray()
-        val retained = messages.takeLast(MAX_SAVED_MESSAGES)
+        val retained = AssistantHistoryLimits.retainRecent(messages)
         retained.forEach { line ->
             val item = JSONObject().put("fromUser", line.fromUser).put("text", line.text)
             if (!line.imagePath.isNullOrBlank() && AssistantImageStore.isManagedPath(context, line.imagePath)) {
