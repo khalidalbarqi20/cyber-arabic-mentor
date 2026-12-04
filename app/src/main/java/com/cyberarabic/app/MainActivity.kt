@@ -181,7 +181,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                 25 -> CyberRangeHomeScreen(
                     context = context,
                     onNavigate = { tab = it },
-                    onOpenMission = { tab = 26 },
+                    onOpenMission = { tab = 27 },
                     modifier = Modifier.padding(padding)
                 )
                 26 -> CyberRangeMissionScreen(
@@ -189,6 +189,11 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                     onRunCommand = { command ->
                         if (command.isBlank()) tab = 25 else { draftCommand = command; tab = 4 }
                     },
+                    modifier = Modifier.padding(padding)
+                )
+                27 -> MissionEngineScreen(
+                    context = context,
+                    onBack = { tab = 25 },
                     modifier = Modifier.padding(padding)
                 )
                 0 -> AssistantScreen(
