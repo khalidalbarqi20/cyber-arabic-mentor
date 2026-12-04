@@ -1,5 +1,6 @@
 package com.cyberarabic.app
 
+import android.annotation.SuppressLint
 import android.app.IntentService
 import android.app.PendingIntent
 import android.content.ComponentName
@@ -20,6 +21,7 @@ internal data class TermuxCommandSpec(
     val impact: String
 )
 
+@SuppressLint("SdCardPath") // These are Termux's documented app-private executable and home paths, not this app's storage.
 internal object TermuxCommandPolicy {
     private data class Entry(
         val executable: String,
@@ -111,6 +113,7 @@ internal object TermuxResultParser {
     ) = TermuxExecutionResult(stdout, stderr, exitCode, errorCode, errorMessage)
 }
 
+@SuppressLint("SdCardPath") // RUN_COMMAND requires Termux's own private working directory.
 internal object TermuxCommandLauncher {
     private const val ACTION = "com.termux.RUN_COMMAND"
     private const val EXTRA_PATH = "com.termux.RUN_COMMAND_PATH"
