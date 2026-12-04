@@ -68,16 +68,16 @@ internal object SensitiveDataRedactor {
         safeAnalysis.categoryCounts.forEach { (category, count) -> counts[category] = (counts[category] ?: 0) + count }
         safeRaw?.categoryCounts?.forEach { (category, count) -> counts[category] = (counts[category] ?: 0) + count }
         val previewText = buildString {
-            append("ملخص التحليل بعد الإخفاء:\\n")
+            append("ملخص التحليل بعد الإخفاء:\n")
             append(safeAnalysis.text.ifBlank { "لا توجد نتيجة تحليل." })
             if (safeRaw != null) {
-                append("\\n\\nالنص الأصلي بعد الإخفاء:\\n")
+                append("\n\nالنص الأصلي بعد الإخفاء:\n")
                 append(safeRaw.text)
                 if (rawInput.length > IncidentReportFormatter.MAX_RAW_INPUT_CHARS) {
-                    append("\\n[تم اقتطاع المعاينة عند 100,000 حرف]")
+                    append("\n[تم اقتطاع المعاينة عند 100,000 حرف]")
                 }
             } else {
-                append("\\n\\nلم يتم تضمين النص الأصلي في المعاينة.")
+                append("\n\nلم يتم تضمين النص الأصلي في المعاينة.")
             }
         }
         return RedactionPreview(
