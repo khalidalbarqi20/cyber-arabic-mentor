@@ -24,6 +24,23 @@ class IncidentTimelineAnalyzerTest {
         assertTrue(result.contains("لا يثبت أنها جزء من حادث واحد"))
     }
 
+
+    @Test fun sysmonUtcTimeEventsJoinTimelineWithProcessAndNetworkContext() {
+        val output = """
+            <Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>1</EventID></System><EventData><Data Name="UtcTime">2026-12-04 10:00:00.000</Data><Data Name="Image">C:\\Windows\\System32\\cmd.exe</Data><Data Name="ParentImage">C:\\Windows\\explorer.exe</Data></EventData></Event>
+            <Event><System><Provider Name="Microsoft-Windows-Sysmon"/><EventID>3</EventID></System><EventData><Data Name="UtcTime">2026-12-04 10:01:00.000</Data><Data Name="DestinationIp">203.0.113.25</Data></EventData></Event>
+        """.trimIndent()
+
+        val result = IncidentTimelineAnalyzer.analyze(output) ?: error("Expected Sysmon timeline")
+        assertTrue(result.contains("Sysmon"))
+        assertTrue(result.contains("Event ID 1 (إنشاء عملية)"))
+        assertTrue(result.contains("Event ID 3 (اتصال شبكة)"))
+        assertTrue(result.contains("cmd.exe"))
+        assertTrue(result.contains("explorer.exe"))
+        assertTrue(result.contains("203.0.113.25"))
+        assertTrue(result.contains("الأحداث المرتبة زمنياً: 2"))
+    }
+
     @Test fun singleTimestampedEventFallsBackToItsSpecificAnalyzer() {
         val output = """
             <Event><System><Provider Name="Microsoft-Windows-Security-Auditing"/><TimeCreated SystemTime="2026-12-04T10:00:00.000Z"/><EventID>4625</EventID></System></Event>
