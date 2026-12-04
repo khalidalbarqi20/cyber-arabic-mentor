@@ -73,7 +73,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
     var input by remember { mutableStateOf("") }
     var pendingImagePath by remember { mutableStateOf<String?>(null) }
     var imageStorageReady by remember { mutableStateOf(false) }
-    var draftCommand by remember { mutableStateOf("nmap -sV 127.0.0.1") }
+    var draftCommand by remember { mutableStateOf("pwd") }
     var diagnosticInput by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(ChatStore.load(context)) }
     var busy by remember { mutableStateOf(false) }
@@ -152,7 +152,9 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                     onSend = {
                         val q = input.trim()
                         val imagePath = pendingImagePath
-                        if ((q.isNotEmpty() || imagePath != null) && !busy) {
+                        if (q.length > AssistantRequestLimits.MAX_MESSAGE_CHARS) {
+                            status = "الرسالة طويلة جداً؛ الحد الأقصى 12000 حرف. قسّم المحتوى إلى رسائل أصغر."
+                        } else if ((q.isNotEmpty() || imagePath != null) && !busy) {
                             val prompt = q.ifBlank { "حلل الصورة المرفقة، واشرح ما يظهر فيها وما يمكن استنتاجه وحدود الاستنتاج." }
                             val conversation = messages + ChatLine(true, prompt, imagePath)
                             messages = conversation
@@ -935,13 +937,9 @@ private object CyberAssistant {
             if (!AssistantVisionPayload.permitsEndpoint(url.protocol, url.host, url.userInfo, url.query, url.ref)) {
                 return@withContext "تم إيقاف الاتصال: استخدم HTTPS للخادم البعيد أو HTTP على loopback للجهاز نفسه فقط. لا تضع بيانات اعتماد أو رموزاً داخل عنوان URL."
             }
-            val connection = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 7000
-                readTimeout = 90000
-                doOutput = true
-                instanceFollowRedirects = false
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            val recentConversation = conversation.takeLast(24)
+            AssistantRequestLimits.validateMessages(recentConversation.map { it.text })?.let {
+                return@withContext it
             }
             val currentImagePath = conversation.lastOrNull()
                 ?.takeIf { it.fromUser }
@@ -949,6 +947,14 @@ private object CyberAssistant {
                 ?.takeIf { AssistantImageStore.isManagedPath(context, it) && File(it).isFile }
             if (currentImagePath != null && !AssistantVisionPayload.permitsImageTransfer(url.protocol, url.host)) {
                 return@withContext "تم إيقاف إرسال الصورة: عنوان الخادم ليس HTTPS ولا يشير إلى الجهاز نفسه. استخدم HTTPS أو خادماً محلياً على loopback لحماية الصورة أثناء النقل."
+            }
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 7000
+                readTimeout = 90000
+                doOutput = true
+                instanceFollowRedirects = false
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
             val systemPrompt = """
                 أنت معلّم أمن سيبراني عربي دقيق. أجب بالعربية الواضحة خطوة بخطوة.
@@ -963,7 +969,7 @@ private object CyberAssistant {
                 put("model", modelName.trim().ifBlank { "local-model" })
                 put("messages", JSONArray().apply {
                     put(JSONObject().put("role", "system").put("content", systemPrompt))
-                    conversation.takeLast(24).forEach { line ->
+                    recentConversation.forEach { line ->
                         val content: Any = if (line.fromUser && line.imagePath != null && line.imagePath == currentImagePath) {
                             val base64 = AssistantImageStore.readBase64(context, line.imagePath)
                             AssistantVisionPayload.userContent(line.text, AssistantVisionPayload.dataUrl(base64))
@@ -986,7 +992,7 @@ private object CyberAssistant {
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val response = stream?.use { AssistantRequestLimits.readBoundedUtf8(it) }.orEmpty()
             connection.disconnect()
             if (code !in 200..299) {
                 if (code == 400 && currentImagePath != null) {
