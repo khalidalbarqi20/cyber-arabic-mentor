@@ -103,14 +103,24 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
     var backupBusy by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
-    fun addSource(source: LearningSource) {
-        sources.add(0, source)
-        LearningSourcesStore.save(context, sources.toList())
-        title = ""
-        content = ""
-        category = ""
-        if (source.type == LearningSourceType.IMAGE || source.type == LearningSourceType.VIDEO) mediaUsage = LearningMediaFiles.usedBytes(context)
-        message = "تمت إضافة المصدر وحفظه على هذا الجهاز"
+    fun addSource(source: LearningSource): Boolean {
+        val updatedSources = listOf(source) + sources.toList()
+        return try {
+            LearningSourcesStore.save(context, updatedSources)
+            sources.add(0, source)
+            title = ""
+            content = ""
+            category = ""
+            if (source.type == LearningSourceType.IMAGE || source.type == LearningSourceType.VIDEO) {
+                mediaUsage = LearningMediaFiles.usedBytes(context)
+            }
+            message = "تمت إضافة المصدر وحفظه على هذا الجهاز"
+            true
+        } catch (error: Exception) {
+            if (source.uri.isNotBlank()) LearningMediaFiles.deleteManaged(context, source.uri)
+            message = "تعذر حفظ المصدر: ${error.message ?: "خطأ غير معروف"}"
+            false
+        }
     }
 
     suspend fun addPickedFileNow(uri: Uri, type: LearningSourceType, providedMime: String? = null) {
@@ -132,8 +142,9 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
                 uri = privateUri,
                 mimeType = mime
             )
-            addSource(item)
-            message = "تم حفظ الملف داخل مساحة التطبيق الخاصة؛ لا يعتمد على بقاء الملف الأصلي"
+            if (addSource(item)) {
+                message = "تم حفظ الملف داخل مساحة التطبيق الخاصة؛ لا يعتمد على بقاء الملف الأصلي"
+            }
         } catch (error: Exception) {
             message = "تعذر حفظ الملف: ${error.message ?: "خطأ غير معروف"}"
         }
@@ -168,8 +179,9 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
                 val result = LearningSourcesBackup.decode(String(bytes, Charsets.UTF_8))
                 val existingIds = sources.map { it.id }.toSet()
                 val additions = result.sources.filterNot { it.id in existingIds }
+                val mergedSources = additions + sources.toList()
+                LearningSourcesStore.save(context, mergedSources)
                 sources.addAll(0, additions)
-                LearningSourcesStore.save(context, sources.toList())
                 message = "تم استيراد ${additions.size} مصدر نصي/رابط. المرفقات غير مضمنة في هذه النسخة وعددها ${result.skippedAttachments}."
             }.onFailure { message = "تعذر استيراد النسخة: ${it.message ?: "ملف غير صالح"}" }
         }
@@ -285,23 +297,33 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
             (it.type == LearningSourceType.IMAGE || it.type == LearningSourceType.VIDEO) &&
                 it.uri.startsWith("content://") && !LearningMediaFiles.isManaged(it.uri)
         }
-        var migratedCount = 0
+        val migratedSources = sources.toMutableList()
+        val copiedUris = mutableListOf<String>()
         legacyMedia.forEach { legacy ->
             val copied = withContext(Dispatchers.IO) {
                 runCatching { LearningMediaFiles.copyIntoPrivateStorage(context, Uri.parse(legacy.uri), legacy.mimeType) }
             }
             copied.onSuccess { privateUri ->
-                val index = sources.indexOfFirst { it.id == legacy.id }
+                val index = migratedSources.indexOfFirst { it.id == legacy.id }
                 if (index >= 0) {
-                    sources[index] = sources[index].copy(uri = privateUri)
-                    migratedCount++
+                    migratedSources[index] = migratedSources[index].copy(uri = privateUri)
+                    copiedUris += privateUri
+                } else {
+                    LearningMediaFiles.deleteManaged(context, privateUri)
                 }
             }
         }
-        if (migratedCount > 0) {
-            LearningSourcesStore.save(context, sources.toList())
-            mediaUsage = LearningMediaFiles.usedBytes(context)
-            message = "تم نقل $migratedCount من ملفاتك القديمة إلى مساحة التطبيق الخاصة. بقيت الملفات التي تعذر نسخها على مراجعها الأصلية دون حذف."
+        if (copiedUris.isNotEmpty()) {
+            runCatching {
+                LearningSourcesStore.save(context, migratedSources)
+                sources.clear()
+                sources.addAll(migratedSources)
+                mediaUsage = LearningMediaFiles.usedBytes(context)
+                message = "تم نقل ${copiedUris.size} من ملفاتك القديمة إلى مساحة التطبيق الخاصة. بقيت الملفات التي تعذر نسخها على مراجعها الأصلية دون حذف."
+            }.onFailure { error ->
+                copiedUris.forEach { LearningMediaFiles.deleteManaged(context, it) }
+                message = "تعذر حفظ نقل الملفات القديمة؛ احتفظنا بالمراجع الأصلية: ${error.message ?: "خطأ"}"
+            }
         }
     }
 
@@ -422,8 +444,12 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
                                 IconButton(onClick = {
                                     val index = sources.indexOfFirst { it.id == item.id }
                                     if (index >= 0) {
-                                        sources[index] = sources[index].copy(isFavorite = !sources[index].isFavorite)
-                                        LearningSourcesStore.save(context, sources.toList())
+                                        val updated = sources[index].copy(isFavorite = !sources[index].isFavorite)
+                                        val updatedSources = sources.toMutableList().apply { this[index] = updated }
+                                        runCatching {
+                                            LearningSourcesStore.save(context, updatedSources)
+                                            sources[index] = updated
+                                        }.onFailure { message = "تعذر حفظ تغيير المفضلة: ${it.message ?: "خطأ"}" }
                                     }
                                 }) {
                                     Icon(if (item.isFavorite) Icons.Default.Star else Icons.Default.StarBorder, contentDescription = "تبديل المفضلة")
@@ -450,15 +476,21 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
                                     }) { Icon(Icons.Default.OpenInNew, contentDescription = null); Text(if (item.type == LearningSourceType.LINK) "فتح الرابط" else "فتح الملف") }
                                 }
                                 TextButton(onClick = {
-                                    sources.removeAll { it.id == item.id }
-                                    LearningSourceLinksStore.removeSource(context, item.id)
-                                    LearningSourcesStore.save(context, sources.toList())
-                                    if (item.uri.isNotBlank()) {
-                                        LearningMediaFiles.deleteManaged(context, item.uri)
-                                        mediaUsage = LearningMediaFiles.usedBytes(context)
-                                        runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(item.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                                    }
-                                    message = "تم حذف المصدر من مكتبتك"
+                                    val updatedSources = sources.filterNot { it.id == item.id }
+                                    val updatedLinks = LearningSourceLinksStore.load(context)
+                                        .mapValues { (_, ids) -> ids.filterNot { it == item.id } }
+                                        .filterValues { it.isNotEmpty() }
+                                    runCatching {
+                                        LocalLearningDatabase.get(context).saveSourcesAndLinks(context, updatedSources, updatedLinks)
+                                        sources.clear()
+                                        sources.addAll(updatedSources)
+                                        if (item.uri.isNotBlank()) {
+                                            LearningMediaFiles.deleteManaged(context, item.uri)
+                                            mediaUsage = LearningMediaFiles.usedBytes(context)
+                                            runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(item.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                                        }
+                                        message = "تم حذف المصدر من مكتبتك"
+                                    }.onFailure { message = "تعذر حذف المصدر دون تغيير المكتبة: ${it.message ?: "خطأ"}" }
                                 }) { Icon(Icons.Default.DeleteOutline, contentDescription = null); Text("حذف") }
                             }
                         }
@@ -525,14 +557,20 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
                     } else {
                         val index = sources.indexOfFirst { it.id == current.id }
                         if (index >= 0) {
-                            sources[index] = current.copy(
+                            val updated = current.copy(
                                 title = editTitle.trim(),
                                 category = editCategory.trim(),
                                 content = if (current.type == LearningSourceType.TEXT || current.type == LearningSourceType.LINK) editContent.trim() else current.content
                             )
-                            LearningSourcesStore.save(context, sources.toList())
+                            val updatedSources = sources.toMutableList().apply { this[index] = updated }
+                            runCatching {
+                                LearningSourcesStore.save(context, updatedSources)
+                                sources[index] = updated
+                                editingSource = null
+                            }.onFailure { editError = "تعذر حفظ التعديل: ${it.message ?: "خطأ"}" }
+                        } else {
+                            editingSource = null
                         }
-                        editingSource = null
                     }
                 }) { Text("حفظ التعديل") }
             },
