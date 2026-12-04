@@ -101,7 +101,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
     var editError by remember { mutableStateOf("") }
     var linkingSource by remember { mutableStateOf<LearningSource?>(null) }
     var targetSearch by remember { mutableStateOf("") }
-    var mediaUsage by remember { mutableStateOf(LearningMediaFiles.usedBytes(context)) }
+    var mediaUsage by remember { mutableLongStateOf(LearningMediaFiles.usedBytes(context)) }
     var backupBusy by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
