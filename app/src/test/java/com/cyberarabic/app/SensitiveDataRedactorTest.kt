@@ -93,8 +93,8 @@ class SensitiveDataRedactorTest {
     }
 
     @Test fun masksPemPrivateKeyBlocksAcrossMultipleLines() {
-        val pem = "-----BEGIN PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\\n-----END PRIVATE KEY-----"
-        val result = SensitiveDataRedactor.redact("key:\\n$pem\\nend")
+        val pem = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----"
+        val result = SensitiveDataRedactor.redact("key:\n$pem\nend")
         assertFalse(result.text.contains("MIIEvQIBADANBgkqhkiG9w0BAQEFAASC"))
         assertTrue(result.text.contains("[REDACTED]"))
         assertTrue(result.categories.contains("مفاتيح تشفير خاصة"))
