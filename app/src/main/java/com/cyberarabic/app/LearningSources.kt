@@ -418,7 +418,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
                                 LearningSourceType.IMAGE -> LearningImagePreview(item.uri)
                                 LearningSourceType.VIDEO -> LearningVideoPreview(item.uri)
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = {
                                     val index = sources.indexOfFirst { it.id == item.id }
                                     if (index >= 0) {
