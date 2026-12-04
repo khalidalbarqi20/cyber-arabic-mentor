@@ -1,0 +1,282 @@
+package com.cyberarabic.app
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal enum class MissionPhase { DISCOVER, ANALYZE, EXPLOIT, REMEDIATE, VERIFY, REPORT, COMPLETE }
+
+internal data class MissionReply(
+    val output: String,
+    val phase: MissionPhase,
+    val completed: Boolean,
+    val hints: List<String> = emptyList()
+)
+
+/**
+ * Safe, deterministic command interpreter for the in-app cyber range.
+ * It never invokes a process, shell, Termux intent, network socket, or device API.
+ * All command results are derived from the mission JSON and its mutable virtual state.
+ */
+internal class MissionEngine private constructor(
+    private val definition: JSONObject,
+    private val files: MutableMap<String, String>,
+    private val flags: MutableSet<String>,
+    private val evidence: MutableSet<String>,
+    private var phase: MissionPhase,
+    private val history: MutableList<String>
+) {
+    val missionId: String = definition.getString("id")
+    val title: String = definition.getString("title")
+    val description: String = definition.getString("description")
+    val currentPhase: MissionPhase get() = phase
+    val isComplete: Boolean get() = phase == MissionPhase.COMPLETE
+
+    fun execute(rawInput: String): MissionReply {
+        val raw = rawInput.trim()
+        if (raw.isEmpty()) return reply("اكتب أمراً. استخدم help لعرض الأوامر المتاحة.")
+        if (raw.length > 240 || raw.any { it == '\n' || it == '\r' }) {
+            return reply("رُفض الأمر: الحد الأقصى 240 حرفاً، ويسمح بسطر واحد فقط.")
+        }
+        if (raw.any { it in listOf(';', '|', '&', '`', '$', '>', '<') }) {
+            return reply("رُفضت صيغة shell المركبة. هذا مختبر تعليمي وليس shell حقيقياً؛ نفّذ أمراً واحداً في كل مرة.")
+        }
+        val args = tokenize(raw) ?: return reply("تعذر تحليل الأمر. راجع علامات الاقتباس والمسافات.")
+        if (args.isEmpty()) return reply("اكتب أمراً.")
+        val command = args.first()
+        val output = when (command) {
+            "help" -> helpText()
+            "clear" -> "تم مسح سجل العرض فقط. حالة المهمة وملفات المختبر لم تتغير."
+            "pwd" -> "/home/analyst"
+            "whoami" -> "analyst"
+            "ls" -> listFiles(args.drop(1))
+            "cat" -> readFile(args.drop(1))
+            "grep" -> grep(args.drop(1))
+            "find" -> find(args.drop(1))
+            "lab" -> lab(args.drop(1))
+            else -> "الأمر غير معروف في هذا المختبر: $command\nاكتب help لعرض الأوامر المدعومة."
+        }
+        history += raw
+        return reply(output)
+    }
+
+    fun hint(): String {
+        val hints = definition.getJSONArray("hints")
+        val key = when (phase) {
+            MissionPhase.DISCOVER -> "discover"
+            MissionPhase.ANALYZE -> "analyze"
+            MissionPhase.EXPLOIT -> "exploit"
+            MissionPhase.REMEDIATE -> "remediate"
+            MissionPhase.VERIFY -> "verify"
+            MissionPhase.REPORT -> "report"
+            MissionPhase.COMPLETE -> "complete"
+        }
+        return hints.optJSONObject(0)?.optString(key, "راجع هدف المرحلة الحالية.") ?: "راجع هدف المرحلة الحالية."
+    }
+
+    fun transcript(): String = history.joinToString("\n")
+
+    fun saveState(): String = JSONObject().apply {
+        put("missionId", missionId)
+        put("files", JSONObject().apply { files.forEach { (k, v) -> put(k, v) } })
+        put("flags", JSONArray(flags.toList()))
+        put("evidence", JSONArray(evidence.toList()))
+        put("phase", phase.name)
+        put("history", JSONArray(history))
+    }.toString()
+
+    private fun listFiles(arguments: List<String>): String {
+        val includeHidden = arguments.contains("-a") || arguments.contains("-la") || arguments.contains("-al")
+        val path = arguments.lastOrNull { !it.startsWith("-") } ?: "/home/analyst"
+        val normalized = normalizePath(path)
+        val entries = files.keys.filter { it.substringBeforeLast('/', "") == normalized }
+            .map { it.substringAfterLast('/') }
+            .filter { includeHidden || !it.startsWith(".") }
+            .distinct().sorted()
+        if (normalized == "/home/analyst" && !flags.contains("project_entered")) {
+            flags += "project_entered"
+            advanceIf(MissionPhase.DISCOVER, MissionPhase.ANALYZE)
+        }
+        if (entries.isEmpty()) return "ls: لا توجد ملفات ظاهرة في $normalized"
+        return entries.joinToString("  ")
+    }
+
+    private fun readFile(arguments: List<String>): String {
+        val pathArg = arguments.firstOrNull { !it.startsWith("-") }
+            ?: return "الاستخدام: cat <file>"
+        val path = resolvePath(pathArg)
+        val content = files[path] ?: return "cat: $path: لا يوجد هذا الملف في نظام الملفات الوهمي."
+        evidence += "read:$path"
+        if (path.endsWith("README.txt")) flags += "readme_read"
+        if (path.endsWith(".env.bak")) {
+            flags += "backup_read"
+            advanceIf(MissionPhase.ANALYZE, MissionPhase.EXPLOIT)
+        }
+        return content
+    }
+
+    private fun grep(arguments: List<String>): String {
+        val recursive = arguments.contains("-R") || arguments.contains("-r")
+        val values = arguments.filterNot { it.startsWith("-") }
+        if (values.size < 2) return "الاستخدام: grep [-R] <نص> <ملف|مجلد>"
+        val needle = values[0].trim('"', ''')
+        val target = resolvePath(values[1])
+        val matches = files.filter { (path, _) ->
+            if (recursive) path == target || path.startsWith(target.trimEnd('/') + "/") else path == target
+        }.flatMap { (path, content) ->
+            content.lines().mapIndexedNotNull { index, line ->
+                if (line.contains(needle, ignoreCase = true)) "$path:${index + 1}:$line" else null
+            }
+        }
+        if (matches.isEmpty()) return "لم توجد مطابقة لـ '$needle' ضمن $target"
+        evidence += "grep:$needle"
+        if (needle == "DEMO_API_KEY") {
+            flags += "dummy_key_found"
+            advanceIf(MissionPhase.ANALYZE, MissionPhase.EXPLOIT)
+        }
+        return matches.joinToString("\n")
+    }
+
+    private fun find(arguments: List<String>): String {
+        val path = resolvePath(arguments.firstOrNull { !it.startsWith("-") } ?: ".")
+        val nameIndex = arguments.indexOf("-name")
+        val pattern = if (nameIndex >= 0) arguments.getOrNull(nameIndex + 1)?.trim('"', ''') else null
+        val matches = files.keys.filter { it == path || it.startsWith(path.trimEnd('/') + "/") }
+            .filter { pattern == null || globMatch(it.substringAfterLast('/'), pattern) }
+            .sorted()
+        return if (matches.isEmpty()) "لم يعثر find على ملفات مطابقة." else matches.joinToString("\n")
+    }
+
+    private fun lab(arguments: List<String>): String {
+        return when (arguments.joinToString(" ")) {
+            "simulate-leak" -> {
+                if (phase != MissionPhase.EXPLOIT || !flags.contains("dummy_key_found")) {
+                    "لم تكتمل شروط المحاكاة. اكتشف النسخة الاحتياطية واقرأ المفتاح التجريبي أولاً."
+                } else {
+                    flags += "exposure_simulated"
+                    evidence += "simulated_exposure"
+                    advanceIf(MissionPhase.EXPLOIT, MissionPhase.REMEDIATE)
+                    "محاكاة ناجحة داخل العالم الوهمي فقط: تم إثبات أن مفتاح DEMO غير الحقيقي موجود في نسخة احتياطية مكشوفة. لم يحدث اتصال شبكي ولم يُستخدم أي اعتماد حقيقي.\nالخطوة التالية: lab rotate-demo-key"
+                }
+            }
+            "rotate-demo-key" -> {
+                if (phase != MissionPhase.REMEDIATE || !flags.contains("exposure_simulated")) {
+                    "نفّذ إثبات التعرض داخل المحاكاة أولاً."
+                } else {
+                    files["/home/analyst/project/.env"] = "APP_MODE=demo\nDEMO_API_KEY=ROTATED-DEMO-KEY-0000\n"
+                    files["/home/analyst/project/.env.bak"] = "APP_MODE=demo\n# المفتاح التجريبي أزيل بعد التدوير\n"
+                    flags += "key_rotated"
+                    evidence += "remediation:key_rotated"
+                    advanceIf(MissionPhase.REMEDIATE, MissionPhase.VERIFY)
+                    "تم الإصلاح داخل المختبر: دُوّر المفتاح التجريبي وأزيلت قيمته من النسخة الاحتياطية. لم تتغير ملفات جهازك."
+                }
+            }
+            "verify" -> {
+                if (phase != MissionPhase.VERIFY) return "الإصلاح غير جاهز للتحقق بعد."
+                val backup = files["/home/analyst/project/.env.bak"].orEmpty()
+                if (!backup.contains("DEMO_API_KEY=") && flags.contains("key_rotated")) {
+                    flags += "verified"
+                    evidence += "verification:passed"
+                    advanceIf(MissionPhase.VERIFY, MissionPhase.REPORT)
+                    "نجح التحقق: لا توجد قيمة DEMO_API_KEY في النسخة الاحتياطية، وحالة تدوير المفتاح مسجلة."
+                } else {
+                    "فشل التحقق: ما زالت قيمة المفتاح التجريبي موجودة أو لم يسجل التدوير."
+                }
+            }
+            "report" -> {
+                if (phase != MissionPhase.REPORT && phase != MissionPhase.COMPLETE) return "أكمل التحقق من الإصلاح قبل التقرير."
+                flags += "report_created"
+                phase = MissionPhase.COMPLETE
+                "تقرير المهمة:\n- الاكتشاف: نسخة احتياطية احتوت مفتاحاً تجريبياً.\n- الأثر: احتمال كشف اعتماد لو كان حقيقياً.\n- الاستغلال: إثبات محاكاة فقط، دون اتصال أو استهداف.\n- الإصلاح: تدوير المفتاح وإزالة القيمة من النسخة الاحتياطية.\n- التحقق: ناجح.\nالحالة: اكتملت المهمة."
+            }
+            else -> "أوامر المهمة: lab simulate-leak | lab rotate-demo-key | lab verify | lab report"
+        }
+    }
+
+    private fun helpText() = """
+الأوامر المتاحة في هذا العالم الوهمي:
+  pwd                         عرض المسار الحالي
+  whoami                      عرض مستخدم المختبر
+  ls [-la] [path]             عرض الملفات
+  cat <file>                  قراءة ملف
+  grep [-R] <text> <path>     البحث في الملفات
+  find <path> -name <pattern> البحث عن ملف
+  lab simulate-leak           محاكاة إثبات التعرض
+  lab rotate-demo-key         إصلاح المفتاح التجريبي
+  lab verify                  التحقق من الإصلاح
+  lab report                  إنشاء تقرير المهمة
+ملاحظة: لا يتم تشغيل أوامر النظام الحقيقية أو الاتصال بالشبكة.
+""".trimIndent()
+
+    private fun advanceIf(expected: MissionPhase, next: MissionPhase) {
+        if (phase == expected) phase = next
+    }
+
+    private fun reply(output: String) = MissionReply(output, phase, isComplete)
+
+    private fun resolvePath(path: String): String {
+        val base = if (path.startsWith("/")) path else "/home/analyst/$path"
+        return normalizePath(base)
+    }
+
+    private fun normalizePath(path: String): String {
+        val parts = mutableListOf<String>()
+        path.split('/').forEach {
+            when (it) { "", "." -> Unit; ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex); else -> parts += it }
+        }
+        return "/" + parts.joinToString("/")
+    }
+
+    private fun globMatch(name: String, pattern: String): Boolean =
+        pattern == name || (pattern.startsWith("*") && name.endsWith(pattern.removePrefix("*"))) ||
+            (pattern.endsWith("*") && name.startsWith(pattern.removeSuffix("*")))
+
+    private fun tokenize(input: String): List<String>? {
+        val result = mutableListOf<String>()
+        val current = StringBuilder()
+        var quote: Char? = null
+        input.forEach { ch ->
+            when {
+                quote != null && ch == quote -> quote = null
+                quote != null -> current.append(ch)
+                ch == '"' || ch == '\'' -> quote = ch
+                ch.isWhitespace() -> if (current.isNotEmpty()) { result += current.toString(); current.clear() }
+                else -> current.append(ch)
+            }
+        }
+        if (quote != null) return null
+        if (current.isNotEmpty()) result += current.toString()
+        return result
+    }
+
+    companion object {
+        fun load(context: Context, missionId: String = "linux-files-001"): MissionEngine {
+            val json = context.assets.open("missions/$missionId.json").bufferedReader().use { it.readText() }
+            return fromJson(json)
+        }
+
+        fun fromJson(json: String): MissionEngine {
+            val definition = JSONObject(json)
+            val filesJson = definition.getJSONObject("world").getJSONObject("files")
+            val files = mutableMapOf<String, String>()
+            filesJson.keys().forEach { key -> files[key] = filesJson.getString(key) }
+            return MissionEngine(definition, files, mutableSetOf(), mutableSetOf(), MissionPhase.DISCOVER, mutableListOf())
+        }
+
+        fun restore(json: String, definitionJson: String): MissionEngine {
+            val state = JSONObject(json)
+            val engine = fromJson(definitionJson)
+            val fileState = state.getJSONObject("files")
+            engine.files.clear()
+            fileState.keys().forEach { key -> engine.files[key] = fileState.getString(key) }
+            val flagsArray = state.getJSONArray("flags")
+            for (i in 0 until flagsArray.length()) engine.flags += flagsArray.getString(i)
+            val evidenceArray = state.getJSONArray("evidence")
+            for (i in 0 until evidenceArray.length()) engine.evidence += evidenceArray.getString(i)
+            engine.phase = runCatching { MissionPhase.valueOf(state.getString("phase")) }.getOrDefault(MissionPhase.DISCOVER)
+            val historyArray = state.getJSONArray("history")
+            for (i in 0 until historyArray.length()) engine.history += historyArray.getString(i)
+            return engine
+        }
+    }
+}
