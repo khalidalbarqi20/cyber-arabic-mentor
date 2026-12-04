@@ -26,6 +26,16 @@ class SensitiveDataRedactorTest {
         assertTrue(result.text.contains("password="))
     }
 
+    @Test fun masksQuotedSecretValuesContainingSpaces() {
+        val result = SensitiveDataRedactor.redact(
+            """{"password": "two words secret", "api_key": "multi word key", token='quoted token value'}"""
+        )
+        assertFalse(result.text.contains("two words secret"))
+        assertFalse(result.text.contains("multi word key"))
+        assertFalse(result.text.contains("quoted token value"))
+        assertEquals(3, result.categoryCounts["كلمات مرور ومفاتيح"])
+    }
+
     @Test fun masksCommonProviderTokensAndUrlCredentials() {
         val result = SensitiveDataRedactor.redact(
             "ghp_123456789012345678901234 https://admin:secret@example.test/path AKIA1234567890ABCDEF"
