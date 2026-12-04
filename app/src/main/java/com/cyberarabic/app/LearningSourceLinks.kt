@@ -30,7 +30,7 @@ internal object LearningSourceLinksStore {
         require(LearningSourceLinkRules.isValidTargetKey(targetKey)) { "هدف الربط غير صالح" }
         require(LearningSourceLinkRules.isValidSourceId(sourceId)) { "معرّف المصدر غير صالح" }
         require(LearningSourcesStore.load(context).any { it.id == sourceId }) { "المصدر غير موجود في المكتبة" }
-        val links = load().toMutableMap()
+        val links = load(context).toMutableMap()
         val currentIds = links[targetKey].orEmpty()
         if (sourceId in currentIds) return
         val total = links.values.fold(0L) { count, ids -> count + ids.size }
