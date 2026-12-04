@@ -17,8 +17,10 @@ internal object LearningSourceLinkRules {
     const val MAX_SOURCE_ID_LENGTH = 100
     const val MAX_LINKS = 20000
 
-    fun isValidTargetKey(value: String): Boolean = value.isNotBlank() && value.length <= MAX_TARGET_KEY_LENGTH
-    fun isValidSourceId(value: String): Boolean = value.isNotBlank() && value.length <= MAX_SOURCE_ID_LENGTH
+    fun isValidTargetKey(value: String): Boolean =
+        value.isNotBlank() && value == value.trim() && value.length <= MAX_TARGET_KEY_LENGTH && value.none { it.isISOControl() }
+    fun isValidSourceId(value: String): Boolean =
+        value.isNotBlank() && value.length <= MAX_SOURCE_ID_LENGTH && value.none { it.isISOControl() }
     fun isWithinLimit(total: Long): Boolean = total in 0L..MAX_LINKS.toLong()
 }
 
