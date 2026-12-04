@@ -253,6 +253,9 @@ internal object LearningSourcesFullBackup {
             require(mediaEntryBySource.values.size == stagedMedia.size && mediaEntryBySource.values.toSet().size == mediaEntryBySource.values.size) { "النسخة تحتوي مرفقات غير مرتبطة بمصدر أو مرفقات مكررة" }
 
             val linkJson = root.optJSONObject("links") ?: error("روابط المحتوى غير موجودة")
+            require(LearningSourcesFullBackupRules.canMergeSourceCounts(existingSources.size, parsed.size)) {
+                "الاستعادة ستتجاوز الحد الأقصى وهو 2000 مصدر؛ احذف مصادر حالية أو قلّل محتوى النسخة"
+            }
             val idMap = linkedMapOf<String, String>()
             val existingIds = existingSources.map { it.id }.toMutableSet()
             parsed.forEach { source ->
@@ -292,6 +295,10 @@ internal object LearningSourcesFullBackup {
 
             val mergedSources = existingSources + imported
             val normalizedLinks = mergedLinks.mapValues { it.value.distinct() }.filterValues { it.isNotEmpty() }
+            val mergedLinkCount = normalizedLinks.values.fold(0L) { total, ids -> total + ids.size }
+            require(LearningSourcesFullBackupRules.isWithinLinkCount(mergedLinkCount)) {
+                "الاستعادة ستتجاوز الحد الأقصى وهو 20000 ارتباط"
+            }
             LocalLearningDatabase.get(context).saveSourcesAndLinks(context, mergedSources, normalizedLinks)
             return LearningSourcesFullRestore(mergedSources, normalizedLinks, imported.size, imported.count { it.type == LearningSourceType.IMAGE || it.type == LearningSourceType.VIDEO })
         } catch (error: Exception) {
