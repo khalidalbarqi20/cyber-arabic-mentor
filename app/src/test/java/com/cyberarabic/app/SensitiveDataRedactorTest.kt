@@ -70,6 +70,19 @@ class SensitiveDataRedactorTest {
         assertEquals(0, preview.redactionCount)
     }
 
+
+    @Test fun previewReservesSpaceForRawExcerptEvenWhenAnalysisIsLong() {
+        val preview = SensitiveDataRedactor.preview(
+            rawInput = "password=raw-secret",
+            analysis = "تحليل طويل ".repeat(200),
+            includeRawInput = true
+        )
+        assertTrue(preview.redactedText.contains("النص الأصلي بعد الإخفاء"))
+        assertFalse(preview.redactedText.contains("raw-secret"))
+        assertTrue(preview.redactedText.contains("[REDACTED]"))
+        assertTrue(preview.redactedText.length < 1600)
+    }
+
     @Test fun leavesOrdinaryDiagnosticTextReadable() {
         val source = "TCP 443 is open; request returned HTTP 200."
         val result = SensitiveDataRedactor.redact(source)
