@@ -23,8 +23,9 @@ internal object AssistantVisionPayload {
         if (host.isBlank() || !userInfo.isNullOrEmpty() || !query.isNullOrEmpty() || !fragment.isNullOrEmpty()) {
             return false
         }
+        // Keep this allowlist aligned with res/xml/network_security_config.xml.
         val loopback = host.equals("127.0.0.1", ignoreCase = true) ||
-            host.equals("localhost", ignoreCase = true) || host == "::1" || host == "[::1]"
+            host.equals("localhost", ignoreCase = true)
         return protocol.equals("https", ignoreCase = true) ||
             (protocol.equals("http", ignoreCase = true) && loopback)
     }
