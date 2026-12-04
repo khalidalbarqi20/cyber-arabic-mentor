@@ -27,10 +27,13 @@ internal object LearningSourceSharing {
         )
     }
 
-    fun mediaTypeForMime(mimeType: String): LearningSourceType? = when {
-        mimeType.lowercase().startsWith("image/") -> LearningSourceType.IMAGE
-        mimeType.lowercase().startsWith("video/") -> LearningSourceType.VIDEO
-        else -> null
+    fun mediaTypeForMime(mimeType: String): LearningSourceType? {
+        if (mimeType.isBlank() || mimeType.length > 120) return null
+        return when {
+            mimeType.lowercase().startsWith("image/") -> LearningSourceType.IMAGE
+            mimeType.lowercase().startsWith("video/") -> LearningSourceType.VIDEO
+            else -> null
+        }
     }
 
     fun share(context: Context, source: LearningSource) {
