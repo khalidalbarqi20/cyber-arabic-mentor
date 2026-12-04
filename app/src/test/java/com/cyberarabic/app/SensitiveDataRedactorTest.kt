@@ -86,7 +86,7 @@ class SensitiveDataRedactorTest {
 
     @Test fun masksJwtTokensWithoutMaskingAdjacentLabels() {
         val jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.signatureValue123"
-        val result = SensitiveDataRedactor.redact("Authorization token=$jwt")
+        val result = SensitiveDataRedactor.redact("Authorization: $jwt")
         assertFalse(result.text.contains(jwt))
         assertTrue(result.text.contains("Authorization"))
         assertTrue(result.categories.contains("رموز JWT"))
