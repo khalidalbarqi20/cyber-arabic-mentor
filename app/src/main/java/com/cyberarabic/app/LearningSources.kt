@@ -130,12 +130,12 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
         }
     }
 
-    suspend fun addPickedFileNow(uri: Uri, type: LearningSourceType, providedMime: String? = null) {
-        val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { providedMime.orEmpty() }
+    suspend fun addPickedFileNow(uri: Uri, type: LearningSourceType, providedMime: String? = null): Boolean {
+        val mime = context.contentResolver.getType(uri).orEmpty().ifBlank { providedMime.orEmpty() }.lowercase()
         val validMime = if (type == LearningSourceType.IMAGE) mime.startsWith("image/") else mime.startsWith("video/")
         if (!validMime) {
             message = "تم تجاهل ملف وارد لأن نوعه لا يطابق صورة أو فيديو."
-            return
+            return false
         }
         val displayName = LearningSourcesStore.displayName(context, uri)
         message = "جارٍ نسخ الملف إلى مساحة التطبيق الخاصة..."
@@ -149,11 +149,12 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
                 uri = privateUri,
                 mimeType = mime
             )
-            if (addSource(item)) {
-                message = "تم حفظ الملف داخل مساحة التطبيق الخاصة؛ لا يعتمد على بقاء الملف الأصلي"
-            }
+            val saved = addSource(item)
+            if (saved) message = "تم حفظ الملف داخل مساحة التطبيق الخاصة؛ لا يعتمد على بقاء الملف الأصلي"
+            return saved
         } catch (error: Exception) {
             message = "تعذر حفظ الملف: ${error.message ?: "خطأ غير معروف"}"
+            return false
         }
     }
 
@@ -255,7 +256,11 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
         if (shared.action == Intent.ACTION_SEND || shared.action == Intent.ACTION_SEND_MULTIPLE) {
             val sharedText = shared.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
             val sharedSubject = shared.getStringExtra(Intent.EXTRA_SUBJECT)
-            LearningSourceSharing.fromSharedText(sharedText, sharedSubject)?.let { addSource(it) }
+            if (!sharedText.isNullOrBlank()) {
+                val sharedSource = LearningSourceSharing.fromSharedText(sharedText, sharedSubject)
+                if (sharedSource != null) addSource(sharedSource)
+                else message = "تم رفض النص الوارد لأنه يتجاوز الحد المسموح؛ لم نقص المحتوى بصمت."
+            }
 
             val sharedUris = linkedSetOf<Uri>()
             shared.clipData?.let { clip ->
@@ -280,17 +285,21 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
             }
 
             var supportedMediaCount = 0
-            sharedUris.take(20).forEach { sharedUri ->
+            val selectedUris = sharedUris.take(20)
+            val skippedByLimit = (sharedUris.size - selectedUris.size).coerceAtLeast(0)
+            selectedUris.forEach { sharedUri ->
                 val mime = context.contentResolver.getType(sharedUri).orEmpty().ifBlank { shared.type.orEmpty() }
                 val mediaType = LearningSourceSharing.mediaTypeForMime(mime)
                 if (mediaType != null) {
-                    addPickedFileNow(sharedUri, mediaType, mime)
-                    supportedMediaCount++
+                    if (addPickedFileNow(sharedUri, mediaType, mime)) supportedMediaCount++
                 } else {
                     message = "تم تجاهل ملف وارد غير مدعوم؛ يدعم التطبيق الصور والفيديو والنصوص والروابط فقط."
                 }
             }
-            if (sharedText.isNullOrBlank() && supportedMediaCount == 0) message = "المشاركة الواردة لا تحتوي نصاً أو ملفاً مدعوماً."
+            if (sharedText.isNullOrBlank() && supportedMediaCount == 0 && skippedByLimit == 0) {
+                message = "المشاركة الواردة لا تحتوي نصاً أو ملفاً مدعوماً."
+            }
+            if (skippedByLimit > 0) message = "تم تجاهل ${skippedByLimit} ملفاً لأن الحد الأقصى للمشاركة الواحدة هو 20 ملفاً."
             onShareConsumed()
         } else {
             message = "نوع المشاركة الواردة غير مدعوم."
@@ -521,9 +530,12 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
                     Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                         targets.forEach { target ->
                             TextButton(onClick = {
-                                LearningSourceLinksStore.add(context, target.key, current.id)
-                                message = "تم ربط المصدر بـ ${target.label}"
-                                linkingSource = null
+                                runCatching { LearningSourceLinksStore.add(context, target.key, current.id) }
+                                    .onSuccess {
+                                        message = "تم ربط المصدر بـ ${target.label}"
+                                        linkingSource = null
+                                    }
+                                    .onFailure { message = "تعذر ربط المصدر: ${it.message ?: "خطأ"}" }
                             }, modifier = Modifier.fillMaxWidth()) { Text(target.label, modifier = Modifier.fillMaxWidth()) }
                         }
                         if (targets.isEmpty()) Text("لا توجد نتائج مطابقة.")
