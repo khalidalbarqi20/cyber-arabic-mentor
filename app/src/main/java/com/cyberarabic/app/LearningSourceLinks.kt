@@ -20,7 +20,7 @@ internal object LearningSourceLinkRules {
     fun isValidTargetKey(value: String): Boolean =
         value.isNotBlank() && value == value.trim() && value.length <= MAX_TARGET_KEY_LENGTH && value.none { it.isISOControl() }
     fun isValidSourceId(value: String): Boolean =
-        value.isNotBlank() && value.length <= MAX_SOURCE_ID_LENGTH && value.none { it.isISOControl() }
+        value.isNotBlank() && value == value.trim() && value.length <= MAX_SOURCE_ID_LENGTH && value.none { it.isISOControl() }
     fun isWithinLimit(total: Long): Boolean = total in 0L..MAX_LINKS.toLong()
 }
 
