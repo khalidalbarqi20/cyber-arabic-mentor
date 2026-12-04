@@ -523,6 +523,7 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
     var analyzed by remember { mutableStateOf(false) }
     var includeRawInput by remember { mutableStateOf(false) }
     var redactSensitive by remember { mutableStateOf(true) }
+    var includeIntegrityFooter by remember { mutableStateOf(true) }
     var redactionPreview by remember { mutableStateOf<RedactionPreview?>(null) }
     var exportStatus by remember { mutableStateOf("") }
     val result = remember(input, analyzed) { if (analyzed) ResultAnalyzer.analyze(input) else "" }
@@ -575,7 +576,8 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
                             input,
                             result,
                             includeRawInput,
-                            redactSensitive = redactSensitive
+                            redactSensitive = redactSensitive,
+                            includeIntegrityFooter = includeIntegrityFooter
                         )
                         context.contentResolver.openOutputStream(uri)?.use { stream ->
                             stream.write(report.toByteArray(Charsets.UTF_8))
@@ -612,6 +614,11 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
                         Checkbox(checked = redactSensitive, onCheckedChange = { redactSensitive = it })
                         Text("إخفاء البيانات الحساسة آلياً قبل الحفظ")
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = includeIntegrityFooter, onCheckedChange = { includeIntegrityFooter = it })
+                        Text("إضافة بصمة SHA-256 للتحقق من سلامة التقرير")
+                    }
+                    Text("البصمة تكشف التغيير العرضي عند مقارنتها بنسخة موثوقة؛ ولا تُعد توقيعاً رقمياً.", style = MaterialTheme.typography.bodySmall)
                     Text(
                         "الإخفاء محلي ويغطي أنماطاً شائعة مثل IPv4 وIPv6 والبريد وJWT ومفاتيح PEM الخاصة وكلمات المرور ومفاتيح API وبيانات اعتماد HTTP وMAC. قد لا يكتشف كل الأسرار؛ راجع الملف يدوياً.",
                         style = MaterialTheme.typography.bodySmall
