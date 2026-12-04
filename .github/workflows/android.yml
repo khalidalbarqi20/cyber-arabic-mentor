@@ -37,12 +37,13 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Cache Robolectric SDK downloads
-        uses: actions/cache@v4
+      - name: Restore Robolectric SDK cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
-          save-always: true
+          restore-keys: |
+            robolectric-sdk-${{ runner.os }}-
 
       - name: Run unit tests
         shell: bash
@@ -63,6 +64,13 @@ jobs:
             fi
           done
           exit "$test_status"
+
+      - name: Save Robolectric SDK cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
 
       - name: Run Android lint
         run: gradle --no-daemon lintDebug
