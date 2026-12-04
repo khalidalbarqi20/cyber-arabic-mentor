@@ -114,6 +114,43 @@ class IncidentTimelineAnalyzerTest {
         assertFalse(result.contains("X".repeat(181)))
     }
 
+
+    @Test fun suricataDnsHttpAndTlsEventsJoinTimelineWithoutExposingFullHttpUrl() {
+        val output = listOf(
+            """{"timestamp":"2026-12-04T10:01:00.000Z","event_type":"dns","src_ip":"192.0.2.10","dest_ip":"192.0.2.53","proto":"UDP","dns":{"rrname":"updates.example.test","rrtype":"A","rcode":"NOERROR"}}""",
+            """{"timestamp":"2026-12-04T10:02:00.000Z","event_type":"http","src_ip":"192.0.2.10","dest_ip":"198.51.100.20","dest_port":80,"proto":"TCP","app_proto":"http","http":{"hostname":"portal.example.test","url":"/login?token=do-not-print","http_method":"GET","status":200}}""",
+            """{"timestamp":"2026-12-04T10:03:00.000Z","event_type":"tls","src_ip":"192.0.2.10","dest_ip":"198.51.100.30","dest_port":443,"proto":"TCP","app_proto":"tls","tls":{"sni":"secure.example.test","version":"TLS 1.3"}}"""
+        ).joinToString("\n")
+
+        val result = IncidentTimelineAnalyzer.analyze(output) ?: error("Expected Suricata protocol timeline")
+        assertTrue(result.contains("استعلام DNS"))
+        assertTrue(result.contains("updates.example.test"))
+        assertTrue(result.contains("نوع السجل: A"))
+        assertTrue(result.contains("رمز الاستجابة: NOERROR"))
+        assertTrue(result.contains("طلب HTTP"))
+        assertTrue(result.contains("portal.example.test"))
+        assertTrue(result.contains("الطريقة: GET"))
+        assertTrue(result.contains("الحالة: 200"))
+        assertTrue(result.contains("جلسة TLS"))
+        assertTrue(result.contains("secure.example.test"))
+        assertTrue(result.contains("الإصدار: TLS 1.3"))
+        assertFalse(result.contains("do-not-print"))
+    }
+
+    @Test fun suricataProtocolEventFieldsAreBoundedAndUnknownEventTypesIgnored() {
+        val longDomain = "d".repeat(300) + ".example"
+        val output = listOf(
+            """{"timestamp":"2026-12-04T10:01:00.000Z","event_type":"dns","dns":{"rrname":"$longDomain","rrtype":"A"}}""",
+            """{"timestamp":"2026-12-04T10:02:00.000Z","event_type":"flow","flow":{"pkts_toserver":10}}""",
+            """{"timestamp":"2026-12-04T10:03:00.000Z","event_type":"tls","tls":{"sni":"valid.example","version":"TLS 1.3"}}"""
+        ).joinToString("\n")
+
+        val result = IncidentTimelineAnalyzer.analyze(output) ?: error("Expected supported protocol events")
+        assertTrue(result.contains("valid.example"))
+        assertFalse(result.contains("d".repeat(254)))
+        assertFalse(result.contains("flow"))
+    }
+
     @Test fun singleTimestampedEventFallsBackToItsSpecificAnalyzer() {
         val output = """
             <Event><System><Provider Name="Microsoft-Windows-Security-Auditing"/><TimeCreated SystemTime="2026-12-04T10:00:00.000Z"/><EventID>4625</EventID></System></Event>
