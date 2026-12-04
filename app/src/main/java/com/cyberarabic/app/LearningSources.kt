@@ -28,6 +28,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val MAX_LEARNING_SOURCES = 2000
+
 internal enum class LearningSourceType { TEXT, LINK, IMAGE, VIDEO }
 
 internal data class LearningSource(
@@ -104,6 +106,11 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
     val coroutineScope = rememberCoroutineScope()
 
     fun addSource(source: LearningSource): Boolean {
+        if (sources.size >= MAX_LEARNING_SOURCES) {
+            if (source.uri.isNotBlank()) LearningMediaFiles.deleteManaged(context, source.uri)
+            message = "وصلت مكتبة التعلم إلى الحد الأقصى وهو 2000 مصدر"
+            return false
+        }
         val updatedSources = listOf(source) + sources.toList()
         return try {
             LearningSourcesStore.save(context, updatedSources)
@@ -180,6 +187,7 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
                 val existingIds = sources.map { it.id }.toSet()
                 val additions = result.sources.filterNot { it.id in existingIds }
                 val mergedSources = additions + sources.toList()
+                require(mergedSources.size <= MAX_LEARNING_SOURCES) { "الاستيراد سيتجاوز الحد الأقصى وهو 2000 مصدر" }
                 LearningSourcesStore.save(context, mergedSources)
                 sources.addAll(0, additions)
                 message = "تم استيراد ${additions.size} مصدر نصي/رابط. المرفقات غير مضمنة في هذه النسخة وعددها ${result.skippedAttachments}."
@@ -477,11 +485,12 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
                                 }
                                 TextButton(onClick = {
                                     val updatedSources = sources.filterNot { it.id == item.id }
-                                    val updatedLinks = LearningSourceLinksStore.load(context)
-                                        .mapValues { (_, ids) -> ids.filterNot { it == item.id } }
-                                        .filterValues { it.isNotEmpty() }
                                     runCatching {
+                                        val updatedLinks = LearningSourceLinksStore.load(context)
+                                            .mapValues { (_, ids) -> ids.filterNot { it == item.id } }
+                                            .filterValues { it.isNotEmpty() }
                                         LocalLearningDatabase.get(context).saveSourcesAndLinks(context, updatedSources, updatedLinks)
+                                    }.onSuccess {
                                         sources.clear()
                                         sources.addAll(updatedSources)
                                         if (item.uri.isNotBlank()) {
