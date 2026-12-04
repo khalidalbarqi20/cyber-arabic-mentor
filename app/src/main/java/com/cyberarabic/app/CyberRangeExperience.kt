@@ -41,6 +41,7 @@ private data class RangeTrack(val title: String, val detail: String, val icon: I
 internal fun CyberRangeHomeScreen(context: Context, onNavigate: (Int) -> Unit, onOpenMission: () -> Unit, modifier: Modifier = Modifier) {
     val prefs = remember(context) { context.getSharedPreferences("cyber_arabic_settings", Context.MODE_PRIVATE) }
     val completed = remember { prefs.getStringSet("range_mission_completed", emptySet())?.size ?: 0 }
+    var showMore by remember { mutableStateOf(false) }
     val tracks = listOf(
         RangeTrack("الشبكات", "واجهات ومسارات وتشخيص", Icons.Default.Lan, RangeCyan, 17),
         RangeTrack("أمن الويب", "HTTP والجلسات والثغرات", Icons.Default.Language, RangeViolet, 13),
@@ -102,6 +103,48 @@ internal fun CyberRangeHomeScreen(context: Context, onNavigate: (Int) -> Unit, o
             QuickRangeAction("المحطة الطرفية", Icons.Default.Terminal, Modifier.weight(1f)) { onNavigate(4) }
             QuickRangeAction("المعلّم", Icons.Default.SmartToy, Modifier.weight(1f)) { onNavigate(0) }
             QuickRangeAction("مصادري", Icons.Default.CollectionsBookmark, Modifier.weight(1f)) { onNavigate(15) }
+        }
+        OutlinedButton(onClick = { showMore = !showMore }, modifier = Modifier.fillMaxWidth()) {
+            Icon(if (showMore) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text(if (showMore) "إخفاء بقية الأقسام" else "استعراض بقية الأقسام والوظائف")
+        }
+        if (showMore) {
+            val more = listOf(
+                RangeTrack("الأكاديمية", "دروس ومهارات", Icons.Default.School, RangeCyan, 1),
+                RangeTrack("مكتبة الأدوات", "الأدوات وطرق الاستخدام", Icons.Default.Build, RangeViolet, 2),
+                RangeTrack("تحليل النتائج", "فسّر مخرجات الأوامر", Icons.Default.Analytics, RangeMint, 3),
+                RangeTrack("الإعدادات", "الاتصال والخصوصية", Icons.Default.Settings, RangeAmber, 5),
+                RangeTrack("التقييمات", "اختبارات مستوى", Icons.Default.Assessment, RangeCyan, 6),
+                RangeTrack("المراجعة", "تثبيت المعرفة", Icons.Default.Replay, RangeViolet, 7),
+                RangeTrack("التقدم", "إنجازاتك ومستواك", Icons.Default.Insights, RangeMint, 8),
+                RangeTrack("سيناريوهات", "تدريب تفاعلي", Icons.Default.SportsEsports, RangeAmber, 9),
+                RangeTrack("الثغرات", "الفهم والمعالجة", Icons.Default.BugReport, RangeCyan, 10),
+                RangeTrack("تقنيات متقدمة", "مفاهيم وتكتيكات", Icons.Default.Lightbulb, RangeViolet, 11),
+                RangeTrack("الألغاز", "تحديات وتحقيق", Icons.Default.Extension, RangeMint, 12),
+                RangeTrack("المسارات", "خطط تعلم منظمة", Icons.Default.Route, RangeAmber, 14),
+                RangeTrack("المشاريع الختامية", "تطبيق المهارات", Icons.Default.Assignment, RangeCyan, 16),
+                RangeTrack("Windows وActive Directory", "بيئات المؤسسات", Icons.Default.Computer, RangeViolet, 18),
+                RangeTrack("إدارة الثغرات", "الأولوية والمعالجة", Icons.Default.Security, RangeMint, 21),
+                RangeTrack("مخطط الدراسة", "جدولة التعلم", Icons.Default.DateRange, RangeAmber, 23),
+                RangeTrack("أمن السحابة", "Cloud وContainers", Icons.Default.Cloud, RangeCyan, 24)
+            )
+            more.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { track ->
+                        OutlinedCard(Modifier.weight(1f).clickable { onNavigate(track.destination) }) {
+                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(track.icon, tint = track.color, contentDescription = null)
+                                Column(Modifier.weight(1f)) {
+                                    Text(track.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                    Text(track.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
         }
         Text("التنفيذ الحقيقي يتم عبر Termux وبموافقة منفصلة لكل أمر. هذا المسار يستهدف جهازك المحلي فقط.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
     }
