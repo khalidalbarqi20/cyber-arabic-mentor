@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -40,7 +41,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val PREFS = "cyber_arabic_settings"
-private const val DEFAULT_ENDPOINT = "http://127.0.0.1:8080/v1/chat/completions"
+private const val DEFAULT_ENDPOINT = ""
 
 data class ChatLine(val fromUser: Boolean, val text: String, val imagePath: String? = null)
 
@@ -66,9 +67,16 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsumed: () -> Unit = {}) {
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(25) }
+    var sectionMenuExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(incomingShare) { if (incomingShare != null) tab = 15 }
-    var endpoint by remember { mutableStateOf(prefs.getString("endpoint", DEFAULT_ENDPOINT) ?: DEFAULT_ENDPOINT) }
+    var endpoint by remember {
+        mutableStateOf(
+            prefs.getString("endpoint", DEFAULT_ENDPOINT)
+                ?.takeUnless { it == "http://127.0.0.1:8080/v1/chat/completions" }
+                ?: DEFAULT_ENDPOINT
+        )
+    }
     var modelName by remember { mutableStateOf(prefs.getString("model_name", "local-model") ?: "local-model") }
     var input by remember { mutableStateOf("") }
     var pendingImagePath by remember { mutableStateOf<String?>(null) }
@@ -77,7 +85,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
     var diagnosticInput by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(ChatStore.load(context)) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
+    var status by remember { mutableStateOf("لم يتم إعداد خادم المعلّم بعد. افتح الإعدادات وأدخل عنوان خادم متوافقاً مع OpenAI Chat Completions.") }
     var visionStatus by remember { mutableStateOf("لم يتم اختبار دعم الصور بعد.") }
     val scope = rememberCoroutineScope()
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -117,31 +125,47 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                             Text("معلّم الأمن السيبراني", style = MaterialTheme.typography.labelSmall)
                         }
                     },
-                    actions = { Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.padding(16.dp)) }
-                )
-            },
-            bottomBar = {
-                NavigationBar {
-                    Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        tabs.forEachIndexed { i, title ->
-                            NavigationBarItem(
-                                modifier = Modifier.width(88.dp),
-                                selected = tab == i,
-                                onClick = { tab = i },
-                                icon = {
-                                    Icon(
-                                        listOf(Icons.Default.SmartToy, Icons.Default.School, Icons.Default.Build, Icons.Default.BugReport, Icons.Default.Terminal, Icons.Default.Settings, Icons.Default.Assessment, Icons.Default.Refresh, Icons.Default.Dashboard, Icons.Default.SportsEsports, Icons.Default.Security, Icons.Default.Lightbulb, Icons.Default.Extension, Icons.Default.Science, Icons.Default.Route, Icons.Default.FolderOpen, Icons.Default.Assignment, Icons.Default.Wifi, Icons.Default.Computer, Icons.Default.Search, Icons.Default.Fingerprint, Icons.Default.Security, Icons.Default.PhoneAndroid, Icons.Default.DateRange, Icons.Default.Cloud)[i],
-                                        contentDescription = null
-                                    )
-                                },
-                                label = { Text(title, maxLines = 1) }
-                            )
+                    actions = {
+                        IconButton(onClick = { tab = 25 }) {
+                            Icon(Icons.Default.Home, contentDescription = "الرئيسية")
                         }
+                        Box {
+                            IconButton(onClick = { sectionMenuExpanded = true }) {
+                                Icon(Icons.Default.Menu, contentDescription = "الأقسام")
+                            }
+                            DropdownMenu(
+                                expanded = sectionMenuExpanded,
+                                onDismissRequest = { sectionMenuExpanded = false }
+                            ) {
+                                Column(
+                                    Modifier.heightIn(max = 560.dp)
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("الرئيسية") },
+                                        onClick = { tab = 25; sectionMenuExpanded = false },
+                                        leadingIcon = { Icon(Icons.Default.Home, contentDescription = null) }
+                                    )
+                                    tabs.forEachIndexed { index, title ->
+                                        DropdownMenuItem(
+                                            text = { Text(title) },
+                                            onClick = { tab = index; sectionMenuExpanded = false }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.padding(16.dp))
                     }
-                }
+                )
             }
         ) { padding ->
             when (tab) {
+                25 -> HomeDashboardScreen(
+                    sections = tabs,
+                    onNavigate = { tab = it },
+                    modifier = Modifier.padding(padding)
+                )
                 0 -> AssistantScreen(
                     messages, input, { input = it }, busy, status, pendingImagePath, imageStorageReady,
                     onPickImage = { imagePicker.launch("image/*") },
@@ -224,6 +248,49 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                 22 -> MobileSecurityLabsScreen(context, Modifier.padding(padding))
                 23 -> StudyPlannerScreen(context, Modifier.padding(padding))
                 24 -> CloudContainerLabsScreen(context, Modifier.padding(padding))
+            }
+        }
+    }
+}
+
+@Composable
+fun HomeDashboardScreen(
+    sections: List<String>,
+    onNavigate: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("الرئيسية", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(
+            "مرحباً بك في سايبر عربي. اختر القسم الذي تريد التعلم أو التدريب فيه. يمكنك فتح القائمة من أعلى الشاشة في أي وقت.",
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Card {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("المعلّم الذكي", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text("المعلّم يحتاج إلى إعداد خادم متوافق من قسم الإعدادات قبل أن يتمكن من الرد.")
+                Button(onClick = { onNavigate(5) }) { Text("إعداد اتصال المعلّم") }
+                OutlinedButton(onClick = { onNavigate(0) }) { Text("فتح المحادثة") }
+            }
+        }
+        Text("الأقسام", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        sections.forEachIndexed { index, title ->
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { onNavigate(index) }
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text("فتح", color = MaterialTheme.colorScheme.primary)
+                }
             }
         }
     }
@@ -839,7 +906,7 @@ fun SettingsScreen(
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("الإعدادات والخصوصية", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text("عنوان خادم OpenAI-compatible Chat Completions")
+        Text("عنوان خادم متوافق مع OpenAI Chat Completions (مطلوب لتشغيل المعلّم)")
         OutlinedTextField(
             value = endpoint,
             onValueChange = onEndpoint,
@@ -847,7 +914,7 @@ fun SettingsScreen(
             label = { Text("عنوان /v1/chat/completions") },
             minLines = 2
         )
-        Text("مثال على خادم يعمل على الجهاز نفسه: $DEFAULT_ENDPOINT")
+        Text("أدخل عنوان خادم يعمل فعلياً. لا يوجد خادم ذكاء اصطناعي مضمّن أو يعمل تلقائياً داخل التطبيق.")
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = modelName,
@@ -938,6 +1005,7 @@ private object CyberAssistant {
     suspend fun answer(conversation: List<ChatLine>, endpoint: String, modelName: String, context: Context): String = withContext(Dispatchers.IO) {
         var activeConnection: HttpURLConnection? = null
         try {
+            if (endpoint.isBlank()) return@withContext "لم يتم إعداد الخادم. أدخل عنوان endpoint صالحاً من الإعدادات ثم احفظه."
             val url = URL(endpoint.trim())
             if (!AssistantVisionPayload.permitsEndpoint(url.protocol, url.host, url.userInfo, url.query, url.ref)) {
                 return@withContext "تم إيقاف الاتصال: استخدم HTTPS للخادم البعيد أو HTTP على loopback للجهاز نفسه فقط. لا تضع بيانات اعتماد أو رموزاً داخل عنوان URL."
@@ -1027,6 +1095,7 @@ private object CyberAssistant {
         var bitmap: Bitmap? = null
         var connection: HttpURLConnection? = null
         try {
+            if (endpoint.isBlank()) return@withContext "لم يتم إعداد الخادم. أدخل عنوان endpoint صالحاً من الإعدادات أولاً."
             val url = URL(endpoint.trim())
             if (!AssistantVisionPayload.permitsEndpoint(url.protocol, url.host, url.userInfo, url.query, url.ref)) {
                 return@withContext "تم إيقاف اختبار الصور: استخدم HTTPS للخادم البعيد أو HTTP على loopback للجهاز نفسه فقط."
@@ -1112,6 +1181,7 @@ private object CyberAssistant {
 
     suspend fun testEndpoint(endpoint: String): String = withContext(Dispatchers.IO) {
         try {
+            if (endpoint.isBlank()) return@withContext "لم يتم إعداد الخادم. أدخل عنوان endpoint صالحاً من الإعدادات أولاً."
             val endpointUrl = URL(endpoint.trim())
             if (!AssistantVisionPayload.permitsEndpoint(endpointUrl.protocol, endpointUrl.host, endpointUrl.userInfo, endpointUrl.query, endpointUrl.ref)) {
                 return@withContext "تم إيقاف اختبار الاتصال: استخدم HTTPS للخادم البعيد أو HTTP على loopback للجهاز نفسه فقط."
