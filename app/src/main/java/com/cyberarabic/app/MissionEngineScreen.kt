@@ -28,10 +28,13 @@ private data class TerminalLine(val command: String, val output: String)
 @Composable
 internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val prefs = remember(context) { context.getSharedPreferences("cyber_arabic_settings", Context.MODE_PRIVATE) }
+    var selectedMissionId by remember { mutableStateOf("linux-files-001") }
+    var showMissionMenu by remember { mutableStateOf(false) }
+    fun missionStateKey(id: String) = "mission_${id}_state"
     var engine by remember(context) {
-        mutableStateOf(prefs.getString("mission_linux_files_state", null)?.let {
-            runCatching { MissionEngine.restoreFromAssets(context, it) }.getOrNull()
-        } ?: MissionEngine.load(context))
+        mutableStateOf(prefs.getString(missionStateKey("linux-files-001"), null)?.let {
+            runCatching { MissionEngine.restoreFromAssets(context, it, "linux-files-001") }.getOrNull()
+        } ?: MissionEngine.load(context, "linux-files-001"))
     }
     var command by remember { mutableStateOf("") }
     var showHint by remember { mutableStateOf(false) }
@@ -62,7 +65,7 @@ internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier:
         lines.add(TerminalLine(input, result.output))
         command = ""
         showHint = false
-        prefs.edit().putString("mission_linux_files_state", engine.saveState()).apply()
+        prefs.edit().putString(missionStateKey(selectedMissionId), engine.saveState()).apply()
         revision++
     }
 
@@ -71,11 +74,34 @@ internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier:
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "رجوع") }
             Column(Modifier.weight(1f)) {
                 Text("مختبر المهام", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("CYBER RANGE / MISSION 001", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                Box {
+                    TextButton(onClick = { showMissionMenu = true }, contentPadding = PaddingValues(0.dp)) {
+                        Text(if (selectedMissionId == "network-recon-001") "مهمة الشبكات 002 ▾" else "مهمة الملفات 001 ▾",
+                            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                    }
+                    DropdownMenu(expanded = showMissionMenu, onDismissRequest = { showMissionMenu = false }) {
+                        DropdownMenuItem(text = { Text("001 • الملف الاحتياطي المكشوف") }, onClick = {
+                            showMissionMenu = false
+                            selectedMissionId = "linux-files-001"
+                            engine = prefs.getString(missionStateKey("linux-files-001"), null)?.let {
+                                runCatching { MissionEngine.restoreFromAssets(context, it, "linux-files-001") }.getOrNull()
+                            } ?: MissionEngine.load(context, "linux-files-001")
+                            lines.clear(); command = ""; revision++
+                        })
+                        DropdownMenuItem(text = { Text("002 • استكشاف الشبكة الوهمية") }, onClick = {
+                            showMissionMenu = false
+                            selectedMissionId = "network-recon-001"
+                            engine = prefs.getString(missionStateKey("network-recon-001"), null)?.let {
+                                runCatching { MissionEngine.restoreFromAssets(context, it, "network-recon-001") }.getOrNull()
+                            } ?: MissionEngine.load(context, "network-recon-001")
+                            lines.clear(); command = ""; revision++
+                        })
+                    }
+                }
             }
             IconButton(onClick = {
-                prefs.edit().remove("mission_linux_files_state").apply()
-                engine = MissionEngine.load(context)
+                prefs.edit().remove(missionStateKey(selectedMissionId)).apply()
+                engine = MissionEngine.load(context, selectedMissionId)
                 lines.clear()
                 revision++
             }) { Icon(Icons.Default.Refresh, contentDescription = "إعادة المهمة") }
