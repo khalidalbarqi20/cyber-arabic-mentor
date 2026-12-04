@@ -88,42 +88,44 @@ class LearningSourcesFullBackupRoundTripTest {
         assertEquals(links.keys, persistedLinks.keys)
         assertEquals(links.getValue("lesson:dns-basics").toSet(), persistedLinks.getValue("lesson:dns-basics").toSet())
         assertTrue(persistedSources.single { it.id == "note-1" }.isFavorite)
-    }
 
-    @Test
-    fun failedRestoreCleansCopiedMediaAndLeavesDatabaseUnchanged() = runBlocking {
-        val imageBytes = byteArrayOf(9, 8, 7, 6)
-        val imageUri = createManagedSourceFile("rollback.png", imageBytes)
-        val source = LearningSource(
-            "image-rollback", LearningSourceType.IMAGE, "صورة", uri = imageUri, mimeType = "image/png"
+        val persistedBeforeFailure = LocalLearningDatabase.get(context).loadSources(context)
+        val linksBeforeFailure = LocalLearningDatabase.get(context).loadLinks(context)
+        val rollbackImageUri = createManagedSourceFile("rollback.png", byteArrayOf(9, 8, 7, 6))
+        val rollbackSource = LearningSource(
+            "image-rollback", LearningSourceType.IMAGE, "صورة", uri = rollbackImageUri, mimeType = "image/png"
         )
-        val archive = ByteArrayOutputStream()
-        LearningSourcesFullBackup.export(context, listOf(source), emptyMap(), archive)
+        val rollbackArchive = ByteArrayOutputStream()
+        LearningSourcesFullBackup.export(context, listOf(rollbackSource), emptyMap(), rollbackArchive)
 
-        val entries = readZipEntries(archive.toByteArray())
-        val manifest = JSONObject(String(entries.getValue("manifest.json"), Charsets.UTF_8))
-        manifest.put("links", JSONObject().put("lesson:broken", JSONArray().put("missing-source")))
-        entries["manifest.json"] = manifest.toString().toByteArray(Charsets.UTF_8)
-        val corruptedArchive = writeZipEntries(entries)
-        val mediaBytesBefore = LearningMediaFiles.usedBytes(context)
+        val rollbackEntries = readZipEntries(rollbackArchive.toByteArray())
+        val rollbackManifest = JSONObject(String(rollbackEntries.getValue("manifest.json"), Charsets.UTF_8))
+        rollbackManifest.put("links", JSONObject().put("lesson:broken", JSONArray().put("missing-source")))
+        rollbackEntries["manifest.json"] = rollbackManifest.toString().toByteArray(Charsets.UTF_8)
+        val corruptedArchive = writeZipEntries(rollbackEntries)
+        val mediaBytesBeforeFailure = LearningMediaFiles.usedBytes(context)
 
         val failure = runCatching {
             LearningSourcesFullBackup.restore(
                 context,
                 ByteArrayInputStream(corruptedArchive),
-                existingSources = emptyList(),
-                existingLinks = emptyMap()
+                existingSources = persistedBeforeFailure,
+                existingLinks = linksBeforeFailure
             )
         }.exceptionOrNull()
 
         assertNotNull("The invalid link must reject the archive", failure)
         assertTrue("Expected an invalid-archive argument error", failure is IllegalArgumentException)
-        assertEquals(mediaBytesBefore, LearningMediaFiles.usedBytes(context))
-        assertTrue(LocalLearningDatabase.get(context).loadSources(context).isEmpty())
+        assertEquals(mediaBytesBeforeFailure, LearningMediaFiles.usedBytes(context))
+        assertEquals(
+            persistedBeforeFailure.map { it.id }.toSet(),
+            LocalLearningDatabase.get(context).loadSources(context).map { it.id }.toSet()
+        )
+        assertEquals(linksBeforeFailure, LocalLearningDatabase.get(context).loadLinks(context))
         assertTrue(context.cacheDir.listFiles().orEmpty().none { it.name.startsWith("learning-restore-") })
     }
 
-    private fun createManagedSourceFile(name: String, bytes: ByteArray): String {
+        private fun createManagedSourceFile(name: String, bytes: ByteArray): String {
         val directory = File(context.filesDir, "learning-media").apply { mkdirs() }
         val file = File(directory, name).apply { writeBytes(bytes) }
         return FileProvider.getUriForFile(context, "com.cyberarabic.app.files", file).toString()
