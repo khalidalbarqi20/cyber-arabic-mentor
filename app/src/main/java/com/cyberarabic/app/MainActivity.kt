@@ -613,7 +613,7 @@ fun ResultAnalysisScreen(input: String, onInput: (String) -> Unit, modifier: Mod
                         Text("إخفاء البيانات الحساسة آلياً قبل الحفظ")
                     }
                     Text(
-                        "الإخفاء محلي ويغطي أنماطاً شائعة مثل IPv4 والبريد وكلمات المرور ومفاتيح API وبيانات اعتماد HTTP وMAC. قد لا يكتشف كل الأسرار؛ راجع الملف يدوياً.",
+                        "الإخفاء محلي ويغطي أنماطاً شائعة مثل IPv4 وIPv6 والبريد وJWT ومفاتيح PEM الخاصة وكلمات المرور ومفاتيح API وبيانات اعتماد HTTP وMAC. قد لا يكتشف كل الأسرار؛ راجع الملف يدوياً.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedButton(
