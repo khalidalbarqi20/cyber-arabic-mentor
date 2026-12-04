@@ -89,15 +89,15 @@
       "contains": "DEMO_API_KEY",
       "fromPhase": "ANALYZE",
       "setFlag": "dummy_key_found",
-      "evidence": "found_dummy_key",
-      "nextPhase": "EXPLOIT"
+      "evidence": "found_dummy_key"
     },
     {
       "command": "cat",
       "path": "/home/analyst/project/.env.bak",
-      "fromPhase": "EXPLOIT",
+      "fromPhase": "ANALYZE",
       "setFlag": "backup_read",
-      "evidence": "read_backup"
+      "evidence": "read_backup",
+      "nextPhase": "EXPLOIT"
     }
   ],
   "actions": {
