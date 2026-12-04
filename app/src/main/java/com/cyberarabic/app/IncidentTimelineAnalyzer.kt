@@ -61,14 +61,24 @@ internal object IncidentTimelineAnalyzer {
             val provider = Regex("""(?is)<Provider[^>]*Name=["']([^"']+)["']""")
                 .find(block)?.groupValues?.get(1) ?: "Windows Event"
             val isSysmon = provider.contains("Sysmon", ignoreCase = true)
-            val timestampText = (
-                Regex("""(?is)<TimeCreated[^>]*SystemTime=["']([^"']+)["']""")
-                    .find(block)?.groupValues?.get(1)
-                    ?: if (isSysmon) Regex("""(?is)<Data\s+Name=["']UtcTime["']>(.*?)</Data>""")
-                        .find(block)?.groupValues?.get(1)?.trim() else null
-                ) ?: return@mapNotNull null
-            val timestamp = (if (isSysmon) parseSysmonTimestamp(timestampText) else parseIsoTimestamp(timestampText))
-                ?: return@mapNotNull null
+            val systemTimestamp = Regex("""(?is)<TimeCreated[^>]*SystemTime=["']([^"']+)["']""")
+                .find(block)?.groupValues?.get(1)
+            val utcTimestamp = if (isSysmon) {
+                Regex("""(?is)<Data\s+Name=["']UtcTime["']>(.*?)</Data>""")
+                    .find(block)?.groupValues?.get(1)?.trim()
+            } else {
+                null
+            }
+            val timestampTextCandidate = systemTimestamp ?: utcTimestamp
+            if (timestampTextCandidate.isNullOrBlank()) return@mapNotNull null
+            val timestampText: String = timestampTextCandidate
+            val timestampCandidate = if (isSysmon) {
+                parseSysmonTimestamp(timestampText)
+            } else {
+                parseIsoTimestamp(timestampText)
+            }
+            if (timestampCandidate == null) return@mapNotNull null
+            val timestamp: Long = timestampCandidate
             val eventId = Regex("""(?is)<EventID>\s*(\d+)\s*</EventID>""")
                 .find(block)?.groupValues?.get(1) ?: "غير معروف"
             val source = if (isSysmon) "Sysmon" else "Windows"
