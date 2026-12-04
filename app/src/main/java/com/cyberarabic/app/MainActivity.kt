@@ -77,6 +77,7 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
     var messages by remember { mutableStateOf(ChatStore.load(context)) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("المساعد المحلي غير متصل حتى تضبط خادم النموذج وتشغّله.") }
+    var visionStatus by remember { mutableStateOf("لم يتم اختبار دعم الصور بعد.") }
     val scope = rememberCoroutineScope()
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -191,7 +192,14 @@ fun CyberArabicApp(context: Context, incomingShare: Intent? = null, onShareConsu
                             status = CyberAssistant.testEndpoint(endpoint)
                         }
                     },
+                    onTestVision = {
+                        scope.launch {
+                            visionStatus = "جارٍ إرسال صورة اختبار اصطناعية..."
+                            visionStatus = CyberAssistant.testVision(endpoint, modelName)
+                        }
+                    },
                     status = status,
+                    visionStatus = visionStatus,
                     modifier = Modifier.padding(padding)
                 )
                 6 -> AssessmentHubScreen(context, Modifier.padding(padding))
@@ -706,7 +714,9 @@ fun SettingsScreen(
     onModelName: (String) -> Unit,
     onSave: () -> Unit,
     onTest: () -> Unit,
+    onTestVision: () -> Unit,
     status: String,
+    visionStatus: String,
     modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -734,6 +744,16 @@ fun SettingsScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onSave) { Text("حفظ") }
             OutlinedButton(onClick = onTest) { Text("اختبار الاتصال") }
+        }
+        Spacer(Modifier.height(8.dp))
+        Card {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("اختبار فهم الصور", fontWeight = FontWeight.Bold)
+                Text("سينشئ التطبيق صورة صفراء اصطناعية صغيرة ويرسلها إلى الخادم المحدد عند الضغط فقط. لا يستخدم صورك أو ملفاتك الشخصية.")
+                OutlinedButton(onClick = onTestVision) { Text("اختبار دعم Vision فعلياً") }
+                Text(visionStatus, style = MaterialTheme.typography.bodySmall)
+                Text("نجاح الاختبار يعني أن النموذج تعرّف على صورة الاختبار البسيطة؛ لا يضمن دقة قراءة الصور المعقدة أو لقطات الشاشة.", style = MaterialTheme.typography.bodySmall)
+            }
         }
         Spacer(Modifier.height(12.dp))
         Text("الحالة: $status")
@@ -873,6 +893,92 @@ private object CyberAssistant {
         } catch (e: Exception) {
             "تعذر تجهيز الطلب أو الاتصال بالخادم.\nالسبب: " + (e.message ?: e.javaClass.simpleName) +
                 "\nتحقق من الملف المرفق، وتشغيل خادم النموذج، ودعم النموذج لصيغة الطلب."
+        }
+    }
+
+    suspend fun testVision(endpoint: String, modelName: String): String = withContext(Dispatchers.IO) {
+        var bitmap: Bitmap? = null
+        var connection: HttpURLConnection? = null
+        try {
+            val url = URL(endpoint.trim())
+            if (!AssistantVisionPayload.permitsImageTransfer(url.protocol, url.host)) {
+                return@withContext "تم إيقاف اختبار الصور: استخدم HTTPS لخادم بعيد أو loopback للجهاز نفسه."
+            }
+            bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(android.graphics.Color.YELLOW)
+            }
+            val imageBytes = java.io.ByteArrayOutputStream().use { output ->
+                if (!bitmap!!.compress(Bitmap.CompressFormat.JPEG, 92, output)) {
+                    error("تعذر إنشاء صورة الاختبار")
+                }
+                output.toByteArray()
+            }
+            val dataUrl = AssistantVisionPayload.dataUrl(
+                android.util.Base64.encodeToString(imageBytes, android.util.Base64.NO_WRAP)
+            )
+            bitmap?.recycle()
+            bitmap = null
+
+            val payload = JSONObject().apply {
+                put("model", modelName.trim().ifBlank { "local-model" })
+                put("messages", JSONArray().apply {
+                    put(JSONObject().put("role", "system").put(
+                        "content",
+                        "You are a vision compatibility probe. Inspect the image and answer with the color of the square only. Do not guess from the prompt."
+                    ))
+                    put(JSONObject().put(
+                        "role",
+                        "user"
+                    ).put(
+                        "content",
+                        AssistantVisionPayload.userContent("What is the color of the square? Answer with one color word.", dataUrl)
+                    ))
+                })
+                put("temperature", 0)
+                put("max_tokens", 48)
+                put("stream", false)
+            }
+            connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 7000
+                readTimeout = 30000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            connection!!.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection!!.responseCode
+            val stream = if (code in 200..299) connection!!.inputStream else connection!!.errorStream
+            val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                if (code == 400) {
+                    "فشل اختبار الرؤية (HTTP 400): الخادم أو النموذج رفض صيغة الصورة. تحقق من دعم Vision وimage_url/Data URL. التفاصيل: " + response.take(700)
+                } else {
+                    "فشل اختبار الرؤية: الخادم أعاد HTTP " + code + ". التفاصيل: " + response.take(700)
+                }
+            } else {
+                val message = JSONObject(response).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+                val content = message?.opt("content")
+                val answer = when (content) {
+                    is String -> content
+                    is JSONArray -> (0 until content.length()).mapNotNull {
+                        content.optJSONObject(it)?.optString("text")?.takeIf { value -> value.isNotBlank() }
+                    }.joinToString(" ")
+                    else -> content?.toString().orEmpty()
+                }
+                when {
+                    answer.isBlank() -> "استجاب الخادم، لكن لم يرجع نصاً يمكن تقييمه. تحقق من تنسيق استجابة النموذج."
+                    VisionCompatibilityRules.recognizesYellow(answer) ->
+                        "نجح اختبار الرؤية المبدئي: النموذج وصف مربع الاختبار بأنه أصفر. هذا يثبت أن هذا الطلب وصل إلى نموذج استجاب للصورة، ولا يضمن دقة تحليلات الصور الأخرى."
+                    else ->
+                        "وصل الطلب إلى الخادم، لكن النموذج لم يذكر اللون الأصفر المتوقع. قد لا يدعم الرؤية فعلياً أو أن جودة/صيغة الإدخال غير متوافقة. رد النموذج: " + answer.take(500)
+                }
+            }
+        } catch (e: Exception) {
+            "تعذر اختبار الرؤية: " + (e.message ?: e.javaClass.simpleName) +
+                ". تحقق من عنوان الخادم ومعرّف النموذج ودعم image_url."
+        } finally {
+            bitmap?.recycle()
+            connection?.disconnect()
         }
     }
 
