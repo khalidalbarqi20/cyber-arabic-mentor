@@ -53,6 +53,7 @@ internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier:
         MissionPhase.DISCOVER -> when (selectedMissionId) {
             "network-recon-001" -> listOf("ip", "nmap -sV 10.10.10.10")
             "auth-log-analysis-001" -> listOf("ls -la /var/log")
+            "web-sqli-001" -> listOf("curl http://shop.training/products?id=1")
             else -> listOf("pwd", "ls -la", "ls -la project")
         }
         MissionPhase.ANALYZE -> when (selectedMissionId) {
@@ -60,9 +61,23 @@ internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier:
             "auth-log-analysis-001" -> listOf("grep -n \"Failed password\" /var/log/auth.log", "cat /var/log/auth.log")
             else -> listOf("cat README.txt", "grep -R DEMO_API_KEY project", "cat project/.env.bak")
         }
-        MissionPhase.EXPLOIT -> listOf(if (selectedMissionId == "auth-log-analysis-001") "lab simulate-bruteforce" else if (selectedMissionId == "network-recon-001") "lab simulate-risk" else "lab simulate-leak")
-        MissionPhase.REMEDIATE -> listOf(if (selectedMissionId == "auth-log-analysis-001") "lab contain-source" else if (selectedMissionId == "network-recon-001") "lab harden-service" else "lab rotate-demo-key")
-        MissionPhase.VERIFY -> if (selectedMissionId == "network-recon-001") listOf("nmap -sV 10.10.10.10", "lab verify") else listOf("lab verify")
+        MissionPhase.EXPLOIT -> listOf(when (selectedMissionId) {
+            "auth-log-analysis-001" -> "lab simulate-bruteforce"
+            "network-recon-001" -> "lab simulate-risk"
+            "web-sqli-001" -> "lab simulate-sqli"
+            else -> "lab simulate-leak"
+        })
+        MissionPhase.REMEDIATE -> listOf(when (selectedMissionId) {
+            "auth-log-analysis-001" -> "lab contain-source"
+            "network-recon-001" -> "lab harden-service"
+            "web-sqli-001" -> "lab fix-query"
+            else -> "lab rotate-demo-key"
+        })
+        MissionPhase.VERIFY -> when (selectedMissionId) {
+            "network-recon-001" -> listOf("nmap -sV 10.10.10.10", "lab verify")
+            "web-sqli-001" -> listOf("curl http://shop.training/products?id=1%20OR%201=1", "lab verify")
+            else -> listOf("lab verify")
+        }
         MissionPhase.REPORT -> listOf("lab report")
         MissionPhase.COMPLETE -> listOf("help", "ls -la")
     }
@@ -87,6 +102,7 @@ internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier:
                         Text(when (selectedMissionId) {
                                 "network-recon-001" -> "مهمة الشبكات 002 ▾"
                                 "auth-log-analysis-001" -> "مهمة SOC 003 ▾"
+                                "web-sqli-001" -> "مهمة الويب 004 ▾"
                                 else -> "مهمة الملفات 001 ▾"
                             }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                     }
@@ -113,6 +129,14 @@ internal fun MissionEngineScreen(context: Context, onBack: () -> Unit, modifier:
                             engine = prefs.getString(missionStateKey("auth-log-analysis-001"), null)?.let {
                                 runCatching { MissionEngine.restoreFromAssets(context, it, "auth-log-analysis-001") }.getOrNull()
                             } ?: MissionEngine.load(context, "auth-log-analysis-001")
+                            lines.clear(); command = ""; revision++
+                        })
+                        DropdownMenuItem(text = { Text("004 • مختبر الويب SQLi") }, onClick = {
+                            showMissionMenu = false
+                            selectedMissionId = "web-sqli-001"
+                            engine = prefs.getString(missionStateKey("web-sqli-001"), null)?.let {
+                                runCatching { MissionEngine.restoreFromAssets(context, it, "web-sqli-001") }.getOrNull()
+                            } ?: MissionEngine.load(context, "web-sqli-001")
                             lines.clear(); command = ""; revision++
                         })
                     }
