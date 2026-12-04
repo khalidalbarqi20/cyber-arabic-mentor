@@ -46,17 +46,51 @@ internal object IncidentTimelineAnalyzer {
 
     private fun windowsEvents(text: String): List<IncidentTimelineEvent> {
         val blocks = Regex("""(?is)<Event\b.*?</Event>""").findAll(text).map { it.value }.toList()
+        val sysmonLabels = mapOf(
+            "1" to "إنشاء عملية",
+            "3" to "اتصال شبكة",
+            "7" to "تحميل مكتبة",
+            "8" to "إنشاء خيط بعيد",
+            "10" to "الوصول إلى عملية",
+            "11" to "إنشاء ملف",
+            "22" to "استعلام DNS",
+            "23" to "حذف ملف",
+            "25" to "تلاعب بالعملية"
+        )
         return blocks.mapNotNull { block ->
-            val timestampText = Regex("""(?is)<TimeCreated[^>]*SystemTime=["']([^"']+)["']""")
-                .find(block)?.groupValues?.get(1) ?: return@mapNotNull null
-            val timestamp = parseIsoTimestamp(timestampText) ?: return@mapNotNull null
-            val eventId = Regex("""(?is)<EventID>\s*(\d+)\s*</EventID>""")
-                .find(block)?.groupValues?.get(1) ?: "غير معروف"
             val provider = Regex("""(?is)<Provider[^>]*Name=["']([^"']+)["']""")
                 .find(block)?.groupValues?.get(1) ?: "Windows Event"
-            val indicators = Regex("""(?is)<Data\s+Name=["'](?:IpAddress|SourceIp|Source Network Address)["']>(.*?)</Data>""")
-                .findAll(block).map { it.groupValues[1].trim() }.filter { it.isNotBlank() }.toSet()
-            IncidentTimelineEvent(timestamp, "Windows", "Event ID " + eventId + " (" + provider + ")", indicators)
+            val isSysmon = provider.contains("Sysmon", ignoreCase = true)
+            val systemTimestamp = Regex("""(?is)<TimeCreated[^>]*SystemTime=["']([^"']+)["']""")
+                .find(block)?.groupValues?.get(1)
+            val utcTimestamp = if (isSysmon) {
+                Regex("""(?is)<Data\s+Name=["']UtcTime["']>(.*?)</Data>""")
+                    .find(block)?.groupValues?.get(1)?.trim()
+            } else {
+                null
+            }
+            val timestampText: String = systemTimestamp ?: utcTimestamp ?: return@mapNotNull null
+            val timestamp: Long = (
+                if (isSysmon) parseSysmonTimestamp(timestampText) else parseIsoTimestamp(timestampText)
+                ) ?: return@mapNotNull null
+            val eventId = Regex("""(?is)<EventID>\s*(\d+)\s*</EventID>""")
+                .find(block)?.groupValues?.get(1) ?: "غير معروف"
+            val source = if (isSysmon) "Sysmon" else "Windows"
+            val description = buildString {
+                append("Event ID " + eventId)
+                if (isSysmon) append(" (" + (sysmonLabels[eventId] ?: "Sysmon") + ")")
+                else append(" (" + provider + ")")
+                val image = Regex("""(?is)<Data\s+Name=["']Image["']>(.*?)</Data>""")
+                    .find(block)?.groupValues?.get(1)?.trim()?.take(120)
+                val parent = Regex("""(?is)<Data\s+Name=["']ParentImage["']>(.*?)</Data>""")
+                    .find(block)?.groupValues?.get(1)?.trim()?.take(120)
+                if (!image.isNullOrBlank()) append(" | Image: " + image)
+                if (!parent.isNullOrBlank()) append(" | Parent: " + parent)
+            }
+            val indicators = Regex(
+                """(?is)<Data\s+Name=["'](?:IpAddress|SourceIp|DestinationIp|Source Network Address|DestinationIp)["']>(.*?)</Data>"""
+            ).findAll(block).map { it.groupValues[1].trim() }.filter { it.isNotBlank() && it != "-" }.toSet()
+            IncidentTimelineEvent(timestamp, source, description, indicators)
         }
     }
 
@@ -108,6 +142,19 @@ internal object IncidentTimelineAnalyzer {
             val types = records.map { it.third.first }.distinct()
             val indicators = records.mapNotNull { it.third.second }.toSet()
             IncidentTimelineEvent(key.first, "Linux auditd", "serial " + key.second + " — " + types.joinToString("/"), indicators)
+        }
+    }
+
+    private fun parseSysmonTimestamp(value: String): Long? {
+        parseIsoTimestamp(value)?.let { return it }
+        val patterns = listOf("yyyy-MM-dd HH:mm:ss.SSS", "yyyy-MM-dd HH:mm:ss")
+        return patterns.firstNotNullOfOrNull { pattern ->
+            runCatching {
+                SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                    isLenient = false
+                }.parse(value.trim())?.time
+            }.getOrNull()
         }
     }
 
