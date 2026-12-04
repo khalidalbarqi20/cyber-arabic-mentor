@@ -254,62 +254,85 @@ fun LearningSourcesScreen(context: Context, modifier: Modifier = Modifier, incom
 
     LaunchedEffect(incomingShare) {
         val shared = incomingShare ?: return@LaunchedEffect
-        if (shared.action == Intent.ACTION_SEND || shared.action == Intent.ACTION_SEND_MULTIPLE) {
-            val sharedText = shared.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-            val sharedSubject = shared.getStringExtra(Intent.EXTRA_SUBJECT)
-            val shareWarnings = mutableListOf<String>()
-            if (!sharedText.isNullOrBlank()) {
-                val sharedSource = LearningSourceSharing.fromSharedText(sharedText, sharedSubject)
-                if (sharedSource != null) {
-                    if (!addSource(sharedSource)) shareWarnings += "تعذر حفظ النص الوارد."
-                } else {
-                    shareWarnings += "تم رفض النص الوارد لأنه يتجاوز الحد أو يحتوي رابطاً غير صالح؛ لم نقص المحتوى بصمت."
+        try {
+            if (shared.action == Intent.ACTION_SEND || shared.action == Intent.ACTION_SEND_MULTIPLE) {
+                val shareWarnings = mutableListOf<String>()
+                val rawText = runCatching { shared.getCharSequenceExtra(Intent.EXTRA_TEXT) }.getOrNull()
+                val sharedText = when {
+                    rawText == null -> null
+                    rawText.length > 20000 -> {
+                        shareWarnings += "تم رفض النص الوارد لأنه يتجاوز 20000 حرف؛ لم نقص المحتوى بصمت."
+                        null
+                    }
+                    else -> rawText.toString()
                 }
-            }
+                val sharedSubject = runCatching { shared.getStringExtra(Intent.EXTRA_SUBJECT) }.getOrNull()
+                if (!sharedText.isNullOrBlank()) {
+                    val sharedSource = LearningSourceSharing.fromSharedText(sharedText, sharedSubject)
+                    if (sharedSource != null) {
+                        if (!addSource(sharedSource)) shareWarnings += "تعذر حفظ النص الوارد."
+                    } else {
+                        shareWarnings += "تم رفض النص الوارد لأنه يحتوي رابطاً غير صالح أو يتجاوز الحد المسموح."
+                    }
+                }
 
-            val sharedUris = linkedSetOf<Uri>()
-            shared.clipData?.let { clip ->
-                for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let { sharedUris.add(it) }
-            }
-            if (shared.action == Intent.ACTION_SEND_MULTIPLE) {
-                val multiple = if (Build.VERSION.SDK_INT >= 33) {
-                    shared.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    shared.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                val sharedUris = linkedSetOf<Uri>()
+                var skippedByLimit = 0
+                runCatching { shared.clipData }.getOrNull()?.let { clip ->
+                    val collected = minOf(clip.itemCount, 21)
+                    for (index in 0 until collected) {
+                        runCatching { clip.getItemAt(index).uri }.getOrNull()?.let { sharedUris.add(it) }
+                    }
+                    if (clip.itemCount > collected) skippedByLimit += clip.itemCount - collected
                 }
-                multiple.orEmpty().forEach { sharedUris.add(it) }
+                if (shared.action == Intent.ACTION_SEND_MULTIPLE) {
+                    val multiple = runCatching {
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            shared.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            shared.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                        }
+                    }.getOrNull().orEmpty()
+                    multiple.take(21).forEach { sharedUris.add(it) }
+                    if (multiple.size > 21) skippedByLimit += multiple.size - 21
+                } else {
+                    val single = runCatching {
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            shared.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            shared.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                        }
+                    }.getOrNull()
+                    single?.let { sharedUris.add(it) }
+                }
+
+                val selectedUris = sharedUris.take(20)
+                skippedByLimit += (sharedUris.size - selectedUris.size).coerceAtLeast(0)
+                var supportedMediaCount = 0
+                selectedUris.forEach { sharedUri ->
+                    val mime = runCatching { context.contentResolver.getType(sharedUri) }
+                        .getOrNull().orEmpty().ifBlank { shared.type.orEmpty() }
+                    val mediaType = LearningSourceSharing.mediaTypeForMime(mime)
+                    if (mediaType != null) {
+                        if (addPickedFileNow(sharedUri, mediaType, mime)) supportedMediaCount++
+                        else shareWarnings += "تعذر حفظ أحد ملفات المشاركة."
+                    } else {
+                        shareWarnings += "تم تجاهل ملف وارد غير مدعوم؛ يدعم التطبيق الصور والفيديو والنصوص والروابط فقط."
+                    }
+                }
+                if (skippedByLimit > 0) shareWarnings += "تم تجاهل ملفات زائدة؛ الحد الأقصى للمشاركة الواحدة هو 20 ملفاً."
+                if (sharedText.isNullOrBlank() && supportedMediaCount == 0 && skippedByLimit == 0 && shareWarnings.isEmpty()) {
+                    shareWarnings += "المشاركة الواردة لا تحتوي نصاً أو ملفاً مدعوماً."
+                }
+                if (shareWarnings.isNotEmpty()) message = shareWarnings.distinct().joinToString(" ")
             } else {
-                val single = if (Build.VERSION.SDK_INT >= 33) {
-                    shared.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    shared.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-                }
-                single?.let { sharedUris.add(it) }
+                message = "نوع المشاركة الواردة غير مدعوم."
             }
-
-            var supportedMediaCount = 0
-            val selectedUris = sharedUris.take(20)
-            val skippedByLimit = (sharedUris.size - selectedUris.size).coerceAtLeast(0)
-            selectedUris.forEach { sharedUri ->
-                val mime = context.contentResolver.getType(sharedUri).orEmpty().ifBlank { shared.type.orEmpty() }
-                val mediaType = LearningSourceSharing.mediaTypeForMime(mime)
-                if (mediaType != null) {
-                    if (addPickedFileNow(sharedUri, mediaType, mime)) supportedMediaCount++
-                    else shareWarnings += "تعذر حفظ أحد ملفات المشاركة."
-                } else {
-                    shareWarnings += "تم تجاهل ملف وارد غير مدعوم؛ يدعم التطبيق الصور والفيديو والنصوص والروابط فقط."
-                }
-            }
-            if (skippedByLimit > 0) shareWarnings += "تم تجاهل ${skippedByLimit} ملفاً لأن الحد الأقصى للمشاركة الواحدة هو 20 ملفاً."
-            if (sharedText.isNullOrBlank() && supportedMediaCount == 0 && skippedByLimit == 0 && shareWarnings.isEmpty()) {
-                shareWarnings += "المشاركة الواردة لا تحتوي نصاً أو ملفاً مدعوماً."
-            }
-            if (shareWarnings.isNotEmpty()) message = shareWarnings.distinct().joinToString(" ")
-            onShareConsumed()
-        } else {
-            message = "نوع المشاركة الواردة غير مدعوم."
+        } catch (error: Exception) {
+            message = "تعذر معالجة المشاركة الواردة بأمان: ${error.message ?: "محتوى غير صالح"}"
+        } finally {
             onShareConsumed()
         }
     }
