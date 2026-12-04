@@ -7,11 +7,11 @@ import org.junit.Test
 
 class ScenarioTrainingTest {
     @Test
-    fun fourDomainsHaveOneScenarioAtEveryLevel() {
+    fun fourDomainsHaveTwoScenariosAtEveryLevel() {
         assertEquals(4, ScenarioTrainingCatalog.domains.size)
         ScenarioTrainingCatalog.domains.forEach { domain ->
             ScenarioTrainingCatalog.levels.forEach { level ->
-                assertEquals(1, ScenarioTrainingCatalog.challenges.count { it.domain == domain && it.level == level })
+                assertEquals(2, ScenarioTrainingCatalog.challenges.count { it.domain == domain && it.level == level })
             }
         }
     }
@@ -31,8 +31,8 @@ class ScenarioTrainingTest {
     }
 
     @Test
-    fun catalogContainsSixteenScenariosWithThreeProgressiveHints() {
-        assertEquals(16, ScenarioTrainingCatalog.challenges.size)
+    fun catalogContainsThirtyTwoScenariosWithThreeProgressiveHints() {
+        assertEquals(32, ScenarioTrainingCatalog.challenges.size)
     }
 
     @Test
