@@ -63,6 +63,6 @@ class MissionEngineTest {
         val restored = MissionEngine.restore(saved, fixture)
         assertEquals(MissionPhase.VERIFY, restored.currentPhase)
         assertTrue(restored.execute("cat project/.env.bak").output.contains("clean"))
-        assertTrue(restored.execute("lab verify").output.contains("نجح التحقق"))
+        assertTrue(restored.execute("lab verify").output.contains("verified"))
     }
 }
