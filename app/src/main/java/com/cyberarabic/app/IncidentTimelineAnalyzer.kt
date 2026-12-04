@@ -135,7 +135,7 @@ internal object IncidentTimelineAnalyzer {
             val appProtocol = safeField(item.optString("app_proto", ""), 24)
             val sourcePort = validPort(item.opt("src_port"))
             val destinationPort = validPort(item.opt("dest_port"))
-            val flowId = item.opt("flow_id")?.toString()?.takeIf { it.matches(Regex("""\\d{1,20}""")) }
+            val flowId = item.opt("flow_id")?.toString()?.takeIf { it.matches(Regex("""\d{1,20}""")) }
             val indicators = listOf(source, destination).filter { it.isNotBlank() }.toSet()
             val description = buildString {
                 append("تنبيه " + signature)
