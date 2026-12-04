@@ -70,8 +70,8 @@ internal fun CyberRangeHomeScreen(context: Context, onNavigate: (Int) -> Unit, o
                     Text("المهمة العملية التالية", color = RangeMint, fontWeight = FontWeight.Bold)
                     Text("REAL TERMINAL", color = RangeMint, style = MaterialTheme.typography.labelSmall)
                 }
-                Text("استطلاع بيئة Linux", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("نفّذ أوامر فعلية في Termux على جهازك، واجمع معلومات النظام والشبكة المحلية ثم تعلّم تحليلها.", color = Color(0xFFC6D9D9))
+                Text("فحص بيئة Termux المحلية", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("نفّذ أوامر فعلية أساسية متوفرة عادةً في Termux، وافهم بيئة الجهاز قبل تثبيت أدوات المختبر.", color = Color(0xFFC6D9D9))
                 Text(completed.toString() + " / 6 خطوات مكتملة", color = Color.White, style = MaterialTheme.typography.labelMedium)
                 Button(onClick = onOpenMission, Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = RangeMint, contentColor = Color(0xFF06251C))) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -165,9 +165,9 @@ private val rangeMissionSteps = listOf(
     RangeMissionStep("pwd", "حدد موقع عملك", "pwd", "قبل الاختبار، اعرف المجلد الذي تعمل داخله لتجنب تنفيذ الأوامر في مكان خاطئ.", "يعرض المسار المطلق لمجلد العمل الحالي ولا يغيّر الملفات.", "تظهر عادةً home الخاصة بتطبيق Termux."),
     RangeMissionStep("whoami", "اعرف هوية المستخدم", "whoami", "الصلاحيات مرتبطة بالحساب الذي ينفذ الأمر.", "يعرض اسم مستخدم العملية. Termux يعمل عادةً بحساب تطبيق معزول وليس root.", "تظهر هوية مستخدم Termux؛ لا تفترض امتلاك صلاحيات root."),
     RangeMissionStep("uname", "اجمع بصمة النظام", "uname -a", "حدد النواة والمعمارية قبل اختيار الأدوات المتوافقة.", "يعرض اسم النواة وإصدارها واسم الجهاز والمعمارية.", "ابحث عن Linux ومعمارية مثل aarch64 إن ظهرت."),
-    RangeMissionStep("ipaddr", "افحص واجهات الشبكة", "ip addr show", "اعرف الواجهات وعناوين IP المحلية قبل تشخيص الاتصال.", "يعرض الواجهات وعناوين IPv4 وIPv6 المحلية ولا يفحص أجهزة أخرى.", "ابحث عن واجهة نشطة وعنوان محلي؛ تختلف الأسماء حسب الجهاز."),
-    RangeMissionStep("route", "افهم مسار الخروج", "ip route show", "جدول التوجيه يوضح أين يرسل الجهاز الحزم خارج الشبكة المحلية.", "يعرض المسارات والبوابة الافتراضية إن وجدت، ولا يغيّر الإعدادات.", "ابحث عن default via إن كان المسار الافتراضي متاحاً."),
-    RangeMissionStep("loopback", "اختبر Loopback", "ping -c 2 127.0.0.1", "اختبر مكدس TCP/IP المحلي دون إرسال حركة إلى جهاز آخر.", "يرسل حزمتين ICMP إلى الجهاز نفسه. هذا ليس اختباراً للإنترنت.", "النجاح يظهر ردوداً من 127.0.0.1؛ قد تمنع بيئة Android رسائل ICMP.")
+    RangeMissionStep("date", "تحقق من وقت النظام", "date", "توقيت الجهاز مهم عند قراءة السجلات وربط الأحداث زمنياً.", "يعرض التاريخ والوقت المحليين دون تعديل إعدادات الساعة.", "قارن الوقت المعروض بوقت هاتفك، وانتبه للمنطقة الزمنية."),
+    RangeMissionStep("storage", "افحص مساحة التخزين", "df -h", "تحتاج أدوات المختبرات إلى مساحة كافية، ونقصها قد يسبب فشل التثبيت أو الحفظ.", "يعرض المساحة المستخدمة والمتاحة لأنظمة الملفات بصيغة مقروءة.", "ابحث عن مساحة متاحة كافية في مسار Termux."),
+    RangeMissionStep("files", "استعرض مجلد العمل", "ls -la", "تعرف على الملفات المخفية والأذونات قبل العمل على ملفات المختبر.", "يعرض أسماء الملفات والأذونات والملكية في مجلد العمل دون تعديلها.", "راجع الأذونات والمالك والأسماء؛ لا تحذف أو تعدل شيئاً في هذه الخطوة.")
 )
 
 @Composable
